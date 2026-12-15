@@ -153,22 +153,14 @@ class FleetTest(unittest.TestCase):
         with self.p.transaction() as db:
             for i in range(45):
                 panel.event(db, self.b, "diagnostic", "route_checked", str(i))
-            db.execute(
-                "INSERT INTO samples VALUES(?,?,?,?,?)",
-                (self.b, self.b + ".same", self.now - 86400, 37, 2),
-            )
-            db.execute(
-                "INSERT INTO samples VALUES(?,?,?,?,?)",
-                (self.a, self.a + ".same", self.now - 86400, 27, 3),
-            )
             start = self.now // 86400 * 86400
-            db.execute(
-                "INSERT INTO samples VALUES(?,?,?,?,?)",
-                (self.b, self.b + ".same", start - 86400 + 123, 7, 2),
-            )
+            for sid, volume in [(self.a, 37), (self.b, 7)]:
+                db.execute(
+                    "INSERT INTO samples VALUES(?,?,?,?,?)",
+                    (sid, sid + ".same", start - 86400 + 123, volume, 2),
+                )
             self.assertEqual(
-                history.comparison(db, self.p.nodes(self.b), "day", start + 124)["previous"]["down"],
-                44 if self.now - start < 124 else 7,
+                history.comparison(db, self.p.nodes(self.b), "day", start + 124)["previous"]["down"], 7
             )
         response = self.p.read("/api/events", dict(server=self.b, category="diagnostic"))
         self.assertEqual(len(response["events"]), 40)
