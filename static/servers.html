@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Серверы · Space VPN</title>
+  <link rel="icon" href="/favicon.svg">
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/fleet.js"></script>
+  <script defer src="/servers.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="top-inner">
+      <a class="brand manage-brand" href="/"><img src="/favicon.svg" alt="" width="28" height="28"> Space VPN</a>
+      <nav aria-label="Разделы"><a href="/">Обзор</a><a href="/servers" aria-current="page">Серверы</a><a href="/manage">Добавить</a><a href="/tools?tab=load">Инструменты</a></nav>
+    </div>
+  </header>
+  <main class="registry">
+    <div class="section-header"><h1>Серверы</h1><button id="newServer" class="primary">Добавить сервер</button></div>
+    <p id="empty" class="tool-lead" hidden>Подключите первый сервер по SSH. Здесь появятся его состояние и время последнего замера.</p>
+    <div id="nodes"></div>
+    <section class="panel manage-section" id="settings" hidden>
+      <h2 id="formTitle">Новый сервер</h2>
+      <form id="serverForm">
+        <div class="create-fields">
+          <label>Название<input name="name" maxlength="60" required placeholder="Амстердам"></label>
+          <label>Хостинг<input name="provider" maxlength="60" placeholder="Название провайдера"></label>
+          <label>IP-адрес или домен<input name="host" required placeholder="vpn.example.org"></label>
+          <div class="create-fields">
+            <label>Порт SSH<input name="port" type="number" min="1" max="65535" value="22" required></label>
+            <label>Пользователь<input name="user" required placeholder="admin"></label>
+          </div>
+        </div>
+        <label>Путь к ключу SSH на компьютере с панелью<input name="identity" placeholder="~/.ssh/id_ed25519"></label>
+        <p class="tool-lead">Оставьте поле пустым, чтобы использовать ssh-agent или стандартный ключ. При первом входе через терминал сверьте отпечаток сервера с данными хостинга.</p>
+        <details open><summary>Настройки Xray</summary>
+          <div class="create-fields">
+            <label>Файл конфигурации<input name="config" value="/usr/local/etc/xray/config.json" required></label>
+            <label>Исполняемый файл<input name="binary" value="/usr/local/bin/xray" required></label>
+            <label>Сервис systemd<input name="unit" value="xray.service" required></label>
+            <label>Метка входящего подключения<input name="tag" placeholder="Если VLESS-подключений несколько"></label>
+          </div>
+          <label>Маршруты Happ<textarea name="routes" rows="3" placeholder="Основной | vless://{id}@vpn.example.org:443?security=tls&amp;type=tcp"></textarea></label>
+          <p class="tool-lead">Укажите название и шаблон через |, по одному маршруту на строку. Вместо UUID впишите {id}. Для мониторинга можно оставить поле пустым. Все маршруты должны вести к одному входящему подключению VLESS.</p>
+        </details>
+        <p id="feedback" role="status"></p>
+        <div class="dialog-actions">
+          <button type="button" class="danger" id="remove" hidden>Отключить</button>
+          <button type="button" id="cancel">Отмена</button>
+          <button type="button" id="check">Проверить SSH</button>
+          <button type="submit" class="primary">Сохранить</button>
+        </div>
+      </form>
+    </section>
+  </main>
+</body>
+</html>

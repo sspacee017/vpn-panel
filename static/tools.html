@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Инструменты · Space VPN</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=5">
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/fleet.js"></script>
+  <script defer src="/tools.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">К инструментам</a>
+  <header class="top tools-header">
+    <div class="top-inner">
+      <a class="brand manage-brand" href="/"><img src="/favicon.svg?v=5" alt="" width="28" height="28"> Space VPN</a>
+      <nav aria-label="Разделы"><a href="/servers">Серверы</a><a href="/#traffic">Трафик</a><a href="/#profiles">Профили</a><a href="/manage">Добавить</a><a href="/tools" aria-current="page">Инструменты</a></nav>
+    </div>
+  </header>
+  <main id="main" class="tools-page">
+    <div class="tools-bar"><label class="profile-picker"><span class="sr-only">Сервер</span><select id="server"><option value="all">Все серверы</option></select></label><nav class="tool-tabs" aria-label="Инструменты">
+      <a href="/tools?tab=routes" data-tool="routes">Проверка маршрута</a>
+      <a href="/tools?tab=events" data-tool="events">Журнал событий</a>
+      <a href="/tools?tab=compare" data-tool="compare">Сравнение расходов</a>
+      <a href="/tools?tab=load" data-tool="load">Нагрузка серверов</a>
+    </nav></div>
+    <section class="panel tool-panel" id="routeTool" aria-labelledby="routeTitle" hidden>
+      <h1 id="routeTitle">Проверка маршрута</h1>
+      <p class="tool-lead">Тест запускается с выбранного VPS. Чтобы проверить свою сеть, подключитесь к тому же профилю в Happ.</p>
+      <form class="route-form" id="routeForm">
+        <div class="route-field"><label for="diagnosticProfile">Профиль</label><select id="diagnosticProfile" required></select></div>
+        <div class="route-field"><label for="diagnosticRoute">Маршрут</label><select id="diagnosticRoute" required></select></div>
+        <button class="primary" type="submit" id="runDiagnostic" disabled>Проверить</button>
+      </form>
+      <div id="routeResult" class="tool-results" hidden>
+        <p id="routeStatus" role="status"></p>
+        <ol id="routeSteps" class="route-steps"></ol>
+      </div>
+    </section>
+    <section class="panel tool-panel" id="loadTool" aria-labelledby="loadTitle" hidden>
+      <div class="tool-header">
+        <h1 id="loadTitle">Нагрузка серверов</h1>
+        <p id="loadStatus" class="load-status" role="status">Получаем замер с VPS</p>
+      </div>
+      <div id="overview"></div>
+      <div id="loadMetrics" class="load-grid" hidden>
+        <section class="load-card" aria-labelledby="cpuTitle">
+          <h2 id="cpuTitle">Процессор</h2>
+          <strong id="loadCpu" class="load-value">—</strong>
+          <meter id="loadCpuMeter" min="0" max="100" value="0" aria-label="Загрузка процессора" hidden></meter>
+          <p id="loadCores" class="load-detail"></p>
+          <dl class="load-facts">
+            <div><dt>Ожидание CPU у хостинга</dt><dd id="loadCpuSteal">—</dd></div>
+            <div><dt>Нагрузка за 1 мин</dt><dd id="loadAvg1">—</dd></div>
+            <div><dt>За 5 мин</dt><dd id="loadAvg5">—</dd></div>
+            <div><dt>За 15 мин</dt><dd id="loadAvg15">—</dd></div>
+          </dl>
+        </section>
+        <section class="load-card" aria-labelledby="memoryTitle">
+          <h2 id="memoryTitle">Память</h2>
+          <strong id="loadMemory" class="load-value">—</strong>
+          <meter id="loadMemoryMeter" min="0" max="100" value="0" aria-label="Использование памяти"></meter>
+          <p id="loadMemoryDetail" class="load-detail"></p>
+          <p id="loadSwap" class="load-detail"></p>
+        </section>
+        <section class="load-card" aria-labelledby="diskTitle">
+          <h2 id="diskTitle">Системный диск</h2>
+          <strong id="loadDisk" class="load-value">—</strong>
+          <meter id="loadDiskMeter" min="0" max="100" value="0" aria-label="Заполнение системного диска"></meter>
+          <p id="loadDiskDetail" class="load-detail"></p>
+        </section>
+        <section class="load-card" aria-labelledby="networkTitle">
+          <h2 id="networkTitle">Сеть VPS</h2>
+          <p id="loadInterface" class="load-detail"></p>
+          <dl class="load-facts">
+            <div><dt>Входящий</dt><dd id="loadDown">—</dd></div>
+            <div><dt>Исходящий</dt><dd id="loadUp">—</dd></div>
+          </dl>
+        </section>
+      </div>
+      <p class="load-uptime" id="loadUptime" hidden></p>
+    </section>
+    <section class="panel tool-panel" id="eventTool" aria-labelledby="eventsTitle" hidden>
+      <div class="tool-header">
+        <h1 id="eventsTitle">Журнал событий</h1>
+        <div class="tool-actions">
+          <label><span class="sr-only">Тип события</span><select id="eventCategory">
+            <option value="all">Все события</option><option value="service">Сервисы</option>
+            <option value="profile">Профили</option><option value="diagnostic">Проверки</option>
+          </select></label>
+          <button type="button" id="reloadEvents">Обновить</button>
+        </div>
+      </div>
+      <p id="eventStatus" class="tool-lead" role="status"></p>
+      <ol id="eventRows" class="event-rows"></ol>
+      <button type="button" id="moreEvents" hidden>Более ранние события</button>
+    </section>
+    <section class="panel tool-panel" id="compareTool" aria-labelledby="compareTitle" hidden>
+      <div class="tool-header">
+        <h1 id="compareTitle">Сравнение расходов</h1>
+        <div class="periods" role="group" aria-label="Период сравнения">
+          <button type="button" data-compare="day" aria-pressed="true">Сегодня</button>
+          <button type="button" data-compare="week" aria-pressed="false">Эта неделя</button>
+        </div>
+      </div>
+      <p class="tool-lead">Одинаковый отрезок каждого периода по UTC.</p>
+      <p id="compareStatus" class="tool-lead" role="status"></p>
+      <div id="compareResults" hidden>
+        <div class="compare-cards">
+          <section aria-labelledby="currentTitle">
+            <h2 id="currentTitle"></h2><p id="currentDates"></p><strong id="currentTotal">—</strong>
+            <p id="currentDirections"></p><meter id="currentBar" min="0" max="1" value="0" aria-label="Относительный расход за текущий период"></meter>
+          </section>
+          <section aria-labelledby="previousTitle">
+            <h2 id="previousTitle"></h2><p id="previousDates"></p><strong id="previousTotal">—</strong>
+            <p id="previousDirections"></p><meter id="previousBar" min="0" max="1" value="0" aria-label="Относительный расход за предыдущий период"></meter>
+          </section>
+        </div>
+        <p id="compareDelta" class="compare-delta"></p>
+        <p id="compareCoverage" class="tool-lead" hidden></p>
+        <table class="compare-table">
+          <thead><tr><th scope="col">Профиль</th><th scope="col" class="number">Текущий</th><th scope="col" class="number">Предыдущий</th><th scope="col" class="number">Разница</th></tr></thead>
+          <tbody id="compareRows"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

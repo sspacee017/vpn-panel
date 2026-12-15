@@ -1,0 +1,91 @@
+"""Local, synthetic fixtures. Never send these hosts to SSH."""
+
+import json
+import math
+import random
+
+
+def seed(db, now):
+    rng = random.Random(38)
+    for i, (name, provider, host) in enumerate(
+        [
+            ("Амстердам", "North Hosting", "nl"),
+            ("Франкфурт", "West Cloud", "de"),
+            ("Хельсинки", "North Hosting", "fi"),
+        ]
+    ):
+        sid = host
+        s = dict(
+            id=sid,
+            name=name,
+            provider=provider,
+            host=host + ".example.org",
+            port=22,
+            user="admin",
+            unit="xray.service",
+            config="/usr/local/etc/xray/config.json",
+            binary="/usr/local/bin/xray",
+            identity="",
+            tag="",
+            routes="Основной | vless://{id}@" + host + ".example.org:443?security=tls&type=tcp",
+        )
+
+        def space(total, pct):
+            size = total * 1024**3
+            used = int(size * pct / 100)
+            return dict(
+                total=size, used=used, available=size - used, percent=pct, swap_total=0, swap_used=0
+            )
+
+        load = dict(
+            cpu=dict(
+                percent=[26, 48, 13][i], cores=[4, 8, 2][i], steal_percent=0.1, load=[0.65, 0.71, 0.83]
+            ),
+            memory=space(4, [41, 58, 32][i]),
+            disk=space(80, [28, 39, 19][i]),
+            uptime=893211,
+            network=dict(
+                name="eth0", down=[5120000, 8124000, 1724000][i], up=[982000, 1320000, 250000][i]
+            ),
+            time=now,
+        )
+        db.execute(
+            "INSERT INTO nodes VALUES(?,?,?,?,?)", (sid, json.dumps(s), now, None, json.dumps(load))
+        )
+        db.execute(
+            "INSERT INTO events(sid,time,category,code) VALUES(?,?,?,?)",
+            (sid, now - 90 + i, "service", "collection_ready"),
+        )
+        for j, label in enumerate(
+            [["Анна", "Рабочий Mac", "Планшет"], ["Илья", "Анна", "Телефон"], ["Ноутбук", "Мария"]][i]
+        ):
+            key = sid + "." + str(j)
+            active = j == 0 or (i == 1 and j == 1)
+            db.execute(
+                """INSERT INTO profiles(sid,id,original,transport,state,seen,measured,rate)
+                         VALUES(?,?,?,?,?,?,?,?)""",
+                (
+                    sid,
+                    key,
+                    label,
+                    "TLS · TCP",
+                    "ok",
+                    now - (9 if active else 7500),
+                    now,
+                    rng.randint(200000, 4200000) if active else 0,
+                ),
+            )
+            samples = []
+            for t in range(now // 60 * 60 - 14 * 86400, now + 1, 60):
+                if not active and now - t < 7500:
+                    continue
+                x = (now - t) / 900
+                wave = (
+                    0.65
+                    + 0.43 * math.cos(x * 0.17 + i)
+                    + 0.22 * math.sin(x * 0.49)
+                    + 0.11 * math.sin(x * 1.17)
+                )
+                volume = int(max(0.02, wave) * rng.random() * 4000000 * (3 - j))
+                samples.append((sid, key, t, volume, int(volume * rng.uniform(0.06, 0.32))))
+            db.executemany("INSERT INTO samples VALUES(?,?,?,?,?)", samples)

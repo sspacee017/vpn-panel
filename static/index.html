@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Space VPN</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=5">
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/fleet.js"></script>
+  <script defer src="/qrcode-generator.js"></script>
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">К панели</a>
+  <header class="top">
+    <div class="top-inner">
+      <h1 class="brand"><a href="/"><img src="/favicon.svg?v=5" alt="" width="28" height="28"> Space VPN</a></h1>
+      <nav aria-label="Разделы"><a href="/servers">Серверы</a><a href="#traffic">Трафик</a><a href="#profiles">Профили</a><a class="nav-add" href="/manage">Добавить</a><details class="tool-menu"><summary>Инструменты</summary><div class="tool-links">
+          <a href="/tools?tab=routes">Проверка маршрута</a>
+          <a href="/tools?tab=events">Журнал событий</a>
+          <a href="/tools?tab=compare">Сравнение расходов</a>
+          <a href="/tools?tab=load">Нагрузка серверов</a>
+        </div></details></nav>
+    </div>
+  </header>
+  <main id="main">
+    <section class="panel summary" aria-label="Сводка">
+      <div class="metrics">
+        <button type="button" class="metric" id="showActive" aria-controls="profiles">
+          <span class="metric-label">Активны за 60 с <span class="metric-arrow" aria-hidden="true">→</span></span>
+          <span class="metric-value"><strong id="recentCount">—</strong> <span class="metric-detail">из <span id="profileCount">—</span> профилей</span></span>
+          <span class="sr-only">Показать активные профили</span>
+        </button>
+        <a class="metric" href="#traffic">
+          <span class="metric-label"><span>Трафик <span id="metricPeriod">за сутки</span></span> <span class="metric-arrow" aria-hidden="true">→</span></span>
+          <span class="metric-value"><strong id="trafficTotal">—</strong></span>
+          <span class="metric-detail" id="trafficSource">Все профили</span>
+        </a>
+        <a class="metric" href="/tools?tab=load" id="speedLink">
+          <span class="metric-label">Скорость <span class="metric-arrow" aria-hidden="true">→</span></span>
+          <span class="metric-value"><strong id="rate">—</strong></span>
+          <span class="metric-detail">Приём и передача</span>
+        </a>
+      </div>
+      <div class="health" role="group" aria-label="Состояние и обновление">
+        <div class="health-connection">
+          <span id="vpsStatus" class="signal">VPS · ожидание</span>
+          <span id="sshStatus" class="signal">SSH · ожидание</span>
+        </div>
+        <span id="collectionStatus" class="signal">Ожидаем замеры</span>
+        <span class="health-update">Последний сбор <time id="updated">—</time></span>
+      </div>
+    </section>
+    <p id="dashboardError" class="error" role="status" hidden></p>
+    <section id="traffic" class="panel traffic" aria-labelledby="trafficTitle">
+      <div class="section-header">
+        <h2 id="trafficTitle">Трафик</h2>
+        <div class="toolbar"><label class="profile-picker"><span class="sr-only">Сервер</span><select id="server"><option value="all">Все серверы</option></select></label>
+          <label class="profile-picker">
+            <span class="sr-only">Профиль на графике</span>
+            <select id="selection"><option value="all">Все профили</option></select>
+          </label>
+          <div class="periods" aria-label="Период графика" role="group">
+            <button type="button" data-period="hour" aria-pressed="false">Час</button>
+            <button type="button" data-period="day" aria-pressed="true">Сутки</button>
+            <button type="button" data-period="week" aria-pressed="false">Неделя</button>
+          </div>
+        </div>
+      </div>
+      <div class="chart-key" id="chartLegend">
+        <div class="incoming">
+          <span class="direction-name">Входящий</span><strong id="profileDown" hidden>—</strong>
+        </div>
+        <div class="outgoing">
+          <span class="direction-name">Исходящий</span><strong id="profileUp" hidden>—</strong>
+        </div>
+        <span class="bucket" id="bucketNote">Шаг 15 мин</span>
+        <details id="profileTraffic" class="profile-traffic" hidden>
+          <summary>О профиле</summary>
+          <div class="profile-traffic-popover">
+            <h3 id="trafficProfileName"></h3>
+            <dl class="profile-traffic-details">
+              <div><dt>Последняя активность</dt><dd><time id="profileSeen">—</time></dd></div>
+              <div><dt>Маршруты</dt><dd><ul id="trafficRoutes"></ul></dd></div>
+            </dl>
+            <a href="#profiles">К списку</a>
+          </div>
+        </details>
+      </div>
+      <div class="chart" id="chart" tabindex="0" aria-label="График трафика. Стрелки переключают интервалы.">
+        <svg id="plot" role="img" aria-label="Входящий и исходящий трафик"></svg>
+        <p id="chartEmpty" class="chart-empty">Ожидаем первое измерение</p>
+        <div id="chartTip" class="chart-tip" hidden></div>
+      </div>
+    </section>
+    <section id="profiles" class="panel profiles" aria-labelledby="profilesTitle">
+      <div class="section-header">
+        <h2 id="profilesTitle">Профили Happ</h2>
+        <div class="profile-tools">
+          <button type="button" id="activeFilter" aria-controls="profileRows" aria-pressed="false">Активные</button>
+          <label class="search"><span aria-hidden="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg>
+          </span><span class="sr-only">Поиск по имени</span><input id="search" type="search" placeholder="Поиск по имени" autocomplete="off"></label>
+        </div>
+      </div>
+      <p class="profile-notice" id="profileNotice" role="status" hidden></p>
+      <table>
+        <thead><tr><th scope="col">Профиль</th><th scope="col">Сервер и транспорт</th><th scope="col">Статус и скорость</th><th scope="col">Последняя активность</th><th scope="col" class="number">Входящий</th><th scope="col" class="number">Исходящий</th><th scope="col"><span class="sr-only">Действия</span></th></tr></thead>
+        <tbody id="profileRows"></tbody>
+      </table>
+      <p id="emptyProfiles" class="empty-profiles">Загружаем профили</p>
+      <div id="serviceSection" hidden>
+        <h3>Статистика по сервисам</h3>
+        <ul id="serviceRows"></ul>
+      </div>
+    </section>
+  </main>
+  <dialog id="editDialog" aria-labelledby="editTitle">
+    <form id="editForm">
+      <h2 id="editTitle">Настройки профиля</h2>
+      <label for="editName">Имя профиля</label>
+      <input id="editName" maxlength="80" autocomplete="off">
+      <label for="editRoute">Маршрут для ссылки</label>
+      <span class="profile-picker"><select id="editRoute"></select></span>
+      <div class="dialog-actions">
+        <button id="prepareLink" type="button">Получить ссылку</button>
+        <button id="showQr" type="button" aria-controls="qrPanel" aria-expanded="false">Показать QR</button>
+        <button id="cancelEdit" type="button">Закрыть</button>
+        <button id="saveEdit" class="primary" type="submit">Сохранить</button>
+      </div>
+      <a id="openDiagnostic" class="download-link" href="/tools?tab=routes" hidden>Проверить маршрут</a>
+      <div class="provision-result" id="editResult" hidden>
+        <p id="editMessage" role="status"></p>
+        <div class="edit-actions" id="linkActions" hidden>
+          <button type="button" id="copyLink">Скопировать ссылку</button>
+          <a id="downloadExisting" class="download-link" download="Space-VPN.txt">Скачать файл Happ</a>
+        </div>
+        <div id="qrPanel" class="qr-panel" hidden>
+          <canvas id="profileQr" role="img" aria-label="QR-код профиля для импорта в Happ"></canvas>
+        </div>
+      </div>
+      <div class="provision-result">
+        <button id="showDelete" class="danger" type="button" disabled>Удалить профиль</button>
+      </div>
+    </form>
+    <section id="deleteConfirm" hidden aria-labelledby="deleteTitle">
+      <h2 id="deleteTitle">Удалить профиль?</h2>
+      <p id="deleteImpact"></p>
+      <p>Панель перезапустит выбранный сервис Xray. Другие подключения через него могут кратковременно прерваться.</p>
+      <p id="deleteMessage" role="status" hidden></p>
+      <div class="dialog-actions">
+        <button id="cancelDelete" type="button">Отмена</button>
+        <button id="deleteProfile" class="danger" type="button">Удалить на VPS</button>
+      </div>
+    </section>
+  </dialog>
+</body>
+</html>
