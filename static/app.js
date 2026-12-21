@@ -18,7 +18,7 @@ const statuses = {
 let dashboard;
 const initialPeriod = new URLSearchParams(location.search).get("period");
 let period = Object.hasOwn(intervals,initialPeriod) ? initialPeriod : "day";
-let selection = "all";
+let selection = new URLSearchParams(location.search).get("profile") || "all";
 let activeOnly = false;
 let pending;
 let editing;
@@ -27,6 +27,7 @@ let existingUrl;
 let existingLink;
 const editor = byId("editDialog");
 const editorErrors = {
+  conflict: "Настройки сервера изменились. Обновите страницу.",
   invalid: "Проверьте имя и маршрут. Используйте имя без ссылок и ключей.",
   template: "Шаблон Happ больше не соответствует маршруту профиля.",
   not_active: "Профиля нет в работающей конфигурации Xray.",
@@ -72,10 +73,44 @@ function speed(rate) {
     + (bits >= 1e6 ? " Мбит/с" : " Кбит/с");
 }
 
+function renderServers(servers) {
+  const panel = byId("serverStrip");
+  const current = document.activeElement?.dataset.node;
+  panel.hidden = !servers.length || (servers.length === 1 && fleet.scope === "all" && !servers[0].alerts.length && !servers[0].issue);
+  if (panel.hidden) return;
+  const max = Math.max(1,...servers.map(s => s.total || 0));
+  const links = servers.map(server => {
+    const item = make("a",null,"strip-item");
+    item.dataset.node = server.id;
+    item.href = fleet.scope === "all" ? fleet.scoped("/?period="+period,server.id) : fleet.scoped("/tools?tab=load");
+    const header = make("span", null, "strip-heading");
+    const signal = make("span");
+    const warning = server.issue || (server.alerts.length ? "Высокая нагрузка · " + server.alerts.join(", ") : "");
+    setSignal(signal,[server.name,!server.online ? "bad" : warning ? "warn" : "good"]);
+    header.append(signal,make("strong",bytes(server.total)));
+    const meter = make("meter");
+    meter.max = max;
+    meter.value = server.total || 0;
+    meter.setAttribute("aria-label","Трафик относительно самого загруженного сервера");
+    const caption = make("span",null,"strip-detail");
+    const activity = server.measured ? "Активны " + server.recent + " из " + server.count : server.count ? "Нет замеров" : "Нет профилей";
+    caption.append(make("span",warning || activity,warning ? "warn" : ""),make("span",speed(server.rate)));
+    item.append(header,meter,caption);
+    return item;
+  });
+  panel.replaceChildren(...links);
+  links.find(a => a.dataset.node === current)?.focus({preventScroll:true});
+}
+
 function render(data) {
   selection = data.selection;
+  renderServers(data.by_server);
+  const url = new URL(location.href);
+  if (selection === "all") url.searchParams.delete("profile");
+  else url.searchParams.set("profile",selection);
+  if (url.href !== location.href) history.replaceState(null,"",url);
+  label("directions",data.rate_down == null ? "Приём и передача" : "↓ " + speed(data.rate_down) + "   ↑ " + speed(data.rate_up));
   label("rate", speed(data.rate));
-  byId("speedLink").href = fleet.scoped("/tools?tab=load");
   const {health, profiles, services} = data;
   label("profileCount", profiles.length);
   const measured = profiles.filter(profile => profile.state === "ok").length;
@@ -85,6 +120,7 @@ function render(data) {
   label("trafficTotal", bytes(data.total));
   const source = [...profiles, ...services].find(p => p.id === data.selection);
   const sourceName = source ? source.server + " · " + source.name : byId("server").selectedOptions[0]?.text + " · Все профили";
+  byId("speedLink").href = fleet.scoped("/tools?tab=load",source?.sid || fleet.scope);
   label("trafficSource", sourceName);
   byId("trafficSource").title = sourceName;
   setSignal(byId("vpsStatus"), ["На связи " + health.online + " из " + health.count,
@@ -106,7 +142,9 @@ function render(data) {
   label("bucketNote", "Шаг " + intervals[data.period][1]);
   const options = [new Option(services.length ? "Все источники" : "Все профили", "all"),
     ...[...profiles, ...services].map(p => new Option(fleet.scope === "all" ? p.server + " · " + p.name : p.name, p.id))];
-  byId("selection").replaceChildren(...options);
+  const picker = byId("selection");
+  if (options.length !== picker.length || options.some((o,i) => o.value !== picker[i].value || o.text !== picker[i].text))
+    picker.replaceChildren(...options);
   byId("selection").value = selection;
   renderProfileTraffic(source, data.settings);
   for (const button of document.querySelectorAll("[data-period]")) {
@@ -168,6 +206,13 @@ function renderTable() {
   const search = byId("search").value.trim().toLocaleLowerCase("ru");
   const matches = p => (p.name + " " + p.server + " " + p.transport).toLocaleLowerCase("ru").includes(search);
   const rows = dashboard.profiles.filter(p => matches(p) && (!activeOnly || p.recent));
+  const sort = byId("sortProfiles").value;
+  const compare = (a,b) => a.localeCompare(b,"ru",{numeric:true});
+  const amount = p => p.down == null ? -1 : p.down + p.up;
+  if (sort === "name") rows.sort((a,b) => compare(a.name,b.name));
+  else if (sort === "default") rows.sort((a,b) => compare(a.server,b.server));
+  else if (sort === "total") rows.sort((a,b) => amount(b)-amount(a));
+  else rows.sort((a,b) => (b[sort] ?? -1) - (a[sort] ?? -1));
   const activeEdit = document.activeElement?.dataset.editId;
   const activeTraffic = document.activeElement?.dataset.trafficId;
   const nextRows = rows.map(profile => {
@@ -177,7 +222,10 @@ function renderTable() {
     profileName.dataset.trafficId = profile.id;
     profileName.setAttribute("aria-label", "Трафик профиля «" + profile.name + "»");
     profileName.setAttribute("aria-controls", "traffic");
-    profileName.addEventListener("click", () => selectProfile(profile.id));
+    profileName.addEventListener("click", () => {
+      selectProfile(profile.id);
+      byId("traffic").scrollIntoView({block:"start"});
+    });
     row.insertCell().append(profileName);
     row.append(make("td", profile.server));
     row.cells[1].append(make("small",profile.transport));
@@ -187,7 +235,11 @@ function renderTable() {
     setSignal(status, statuses[key]);
     const statusCell = row.insertCell();
     statusCell.append(status);
-    if (profile.state === "ok") statusCell.append(make("small",speed(profile.rate)));
+    if (profile.state === "ok") {
+      const rate = make("small",speed(profile.rate));
+      rate.title = "↓ " + speed(profile.rate_down) + " · ↑ " + speed(profile.rate_up);
+      statusCell.append(rate);
+    }
     if (profile.state !== "ok") {
       if (profile.state === "disabled") statusCell.append(make("small", "Нет счётчиков профиля"));
       const measurement = make("small");
@@ -230,7 +282,12 @@ function renderTable() {
   if (activeEdit) focusEdit(activeEdit);
   if (activeTraffic) table.querySelector('[data-traffic-id="' + activeTraffic + '"]')?.focus({preventScroll:true});
   byId("emptyProfiles").hidden = Boolean(rows.length);
-  label("emptyProfiles", search ? "Нет совпадений" : "Нет профилей с активностью за последние 60 секунд");
+  label("emptyProfiles", search ? "Нет совпадений" : activeOnly ? "Нет активных профилей за последние 60 секунд" : "Профилей пока нет. ");
+  if (!search && !activeOnly && !rows.length) {
+    const link = make("a","Добавить профиль","fresh");
+    link.href = fleet.scoped("/manage");
+    byId("emptyProfiles").append(link);
+  }
   const services = activeOnly ? [] : dashboard.services.filter(matches);
   byId("serviceSection").hidden = !services.length;
   byId("serviceRows").replaceChildren(...services.map(p => make("li",
@@ -318,8 +375,16 @@ async function refresh() {
   pending = controller;
   try {
     const result = await fetch("/api/dashboard?" + new URLSearchParams({period, profile:selection, server:fleet.scope}), {signal:controller.signal});
+    if (result.status === 400 && fleet.scope !== "all") return location.replace("/");
     if (!result.ok) throw new Error();
     const data = await result.json();
+    if (!data.by_server.length) return location.replace("/servers");
+    const options = byId("server");
+    if (fleet.scope === "all" && (options.length !== data.by_server.length+1 ||
+        data.by_server.some((s,i) => options[i+1].value !== s.id || options[i+1].text !== s.name))) {
+      options.replaceChildren(new Option("Все серверы","all"),...data.by_server.map(s => new Option(s.name,s.id)));
+    }
+    if (fleet.scope !== "all") options.selectedOptions[0].text = data.by_server[0].name;
     if (pending !== controller) return;
     if (dashboard?.period !== data.period) cursor = null;
     dashboard = data;
@@ -360,25 +425,7 @@ function hideConnectionQr() {
 
 function showConnectionQr() {
   try {
-    const generator = window.qrcode;
-    generator.stringToBytes = generator.stringToBytesFuncs["UTF-8"];
-    const qr = generator(0, "M");
-    qr.addData(existingLink);
-    qr.make();
-    const canvas = byId("profileQr");
-    const modules = qr.getModuleCount();
-    const quiet = 4;
-    const scale = 6;
-    canvas.width = canvas.height = (modules + quiet * 2) * scale;
-    const ctx = canvas.getContext("2d");
-    ctx.fillStyle = "#fff";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = "#000";
-    for (let row = 0; row < modules; row++) {
-      for (let col = 0; col < modules; col++) {
-        if (qr.isDark(row, col)) ctx.fillRect((col + quiet) * scale, (row + quiet) * scale, scale, scale);
-      }
-    }
+    drawQr(byId("profileQr"), existingLink);
     byId("qrPanel").hidden = false;
     byId("showQr").setAttribute("aria-expanded", "true");
     label("showQr", "Скрыть QR");
@@ -447,7 +494,7 @@ async function submitEdit(operation, showQr = false) {
   try {
     const response = await fetch(fleet.scoped("/api/profile",editing.sid), {
       method:"POST", headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({id:editing.id, operation, name, route})
+      body:JSON.stringify({id:editing.id, revision:fleet.revision(editing.sid), operation, name, route})
     });
     if (!response.ok) {
       const {error} = await response.json();
@@ -456,6 +503,7 @@ async function submitEdit(operation, showQr = false) {
       return;
     }
     if (operation === "edit") {
+      editing.name = name.trim() || editing.name;
       editStatus("Настройки сохранены");
       await refresh();
     } else {
@@ -506,7 +554,7 @@ async function submitDelete() {
   try {
     const response = await fetch(fleet.scoped("/api/profile",editing.sid), {
       method:"POST", headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({id:editing.id, operation:"delete", confirmed:true})
+      body:JSON.stringify({id:editing.id, revision:fleet.revision(editing.sid), operation:"delete", confirmed:true})
     });
     if (!response.ok) {
       const {error} = await response.json();
@@ -571,6 +619,7 @@ document.querySelectorAll("[data-period]").forEach(button => {
     history.replaceState(null,"",url);
     refresh(); });
 });
+byId("sortProfiles").addEventListener("change", renderTable);
 byId("search").addEventListener("input", renderTable);
 byId("activeFilter").addEventListener("click", () => filterActive(!activeOnly));
 byId("showActive").addEventListener("click", () => {

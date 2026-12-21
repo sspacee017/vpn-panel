@@ -2,7 +2,6 @@
 
 import argparse
 import base64
-import collections
 import contextlib
 import getpass
 import hmac
@@ -15,12 +14,14 @@ import sqlite3
 import threading
 import time
 import uuid
+import weakref
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qsl, quote, urlsplit
 
 import connections
 import history
+import monitoring
 from connections import Problem, routes
 from server_metrics import metrics
 
@@ -47,11 +48,11 @@ class Panel:
     def __init__(self, path, demo=False):
         self.demo = demo
         self.lock = threading.RLock()
-        self.operations = collections.defaultdict(threading.Lock)
+        self.operations = weakref.WeakValueDictionary()
         self.previous = {}
         self.db = sqlite3.connect(":memory:" if demo else path, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
-        self.db.executescript(history.SCHEMA)
+        self.db.executescript(history.SCHEMA + monitoring.SCHEMA)
         if demo:
             import demo as fixtures
 
@@ -67,7 +68,7 @@ class Panel:
     @contextlib.contextmanager
     def exclusive(self, sid):
         with self.lock:
-            guard = self.operations[sid]
+            guard = self.operations.setdefault(sid, threading.Lock())
         if not guard.acquire(timeout=3):
             raise Problem("busy")
         try:
@@ -77,8 +78,8 @@ class Panel:
 
     def nodes(self, scope="all"):
         result = {}
-        with self.transaction() as db:
-            for r in db.execute("SELECT * FROM nodes ORDER BY rowid"):
+        with self.lock:
+            for r in self.db.execute("SELECT * FROM nodes ORDER BY rowid"):
                 if scope not in ("all", r["sid"]):
                     continue
                 node = json.loads(r["config"])
@@ -87,7 +88,11 @@ class Panel:
                     and clock() - r["updated"] < 45
                     and r["issue"] not in ("Нет связи по SSH", "Нет замера")
                 )
-                node.update(online=online, time=r["updated"], issue=r["issue"])
+                node.setdefault("revision", "initial")
+                issue = r["issue"]
+                if r["updated"] and not online and not issue:
+                    issue = "Нет свежего замера"
+                node.update(online=online, time=r["updated"], issue=issue)
                 result[r["sid"]] = node
         if not result and scope != "all":
             raise Problem("invalid")
@@ -113,44 +118,64 @@ class Panel:
                 nodes = self.nodes()
                 if body.get("id") and sid not in nodes:
                     raise Problem("invalid")
+                if body.get("revision") is not None and (
+                    sid not in nodes or body["revision"] != nodes[sid]["revision"]
+                ):
+                    raise Problem("conflict")
                 if op == "remove" and sid in nodes:
-                    db.execute("DELETE FROM nodes WHERE sid=?", (sid,))
+                    self.detach(db, sid)
                     self.previous.pop(sid, None)
                     return {}
                 if op != "save":
                     raise Problem("invalid")
-                node = dict(connections.settings(body), id=sid)
+                node = dict(connections.settings(body), id=sid, revision=secrets.token_hex(8))
 
                 def address(n):
-                    return n["host"].lower(), n["port"], n["unit"], n["tag"]
+                    return connections.hostname(n["host"]), n["port"], n["unit"]
 
                 for key, other in nodes.items():
+                    # A blank tag selects the only VLESS inbound on this service.
+                    same_inbound = not node["tag"] or not other["tag"] or node["tag"] == other["tag"]
                     if key != sid and (
                         other["name"].casefold() == node["name"].casefold()
-                        or address(node) == address(other)
+                        or (address(node) == address(other) and same_inbound)
                     ):
                         raise Problem("duplicate")
                 if sid in nodes and (
-                    address(nodes[sid]) != address(node) or nodes[sid]["config"] != node["config"]
+                    address(nodes[sid]) != address(node)
+                    or nodes[sid]["config"] != node["config"]
+                    or nodes[sid]["tag"] != node["tag"]
                 ):
                     # An address change can point to an unrelated machine. Keep identities separate.
-                    db.execute("DELETE FROM nodes WHERE sid=?", (sid,))
+                    self.detach(db, sid)
                     self.previous.pop(sid, None)
                     sid = node["id"] = secrets.token_hex(10)
-                db.execute(
-                    "INSERT OR REPLACE INTO nodes(sid,config) VALUES(?,?)", (sid, json.dumps(node))
-                )
-                self.previous.pop(sid, None)
+                if sid in nodes and all(
+                    nodes[sid][key] == node[key] for key in ("user", "identity", "binary")
+                ):
+                    db.execute("UPDATE nodes SET config=? WHERE sid=?", (json.dumps(node), sid))
+                else:
+                    db.execute(
+                        "INSERT OR REPLACE INTO nodes(sid,config) VALUES(?,?)", (sid, json.dumps(node))
+                    )
+                    self.previous.pop(sid, None)
             return dict(id=sid)
+
+    @staticmethod
+    def detach(db, sid):
+        db.execute("DELETE FROM nodes WHERE sid=?", (sid,))
+        db.execute("DELETE FROM alerts WHERE sid=?", (sid,))
+        db.execute("DELETE FROM pending WHERE sid=?", (sid,))
 
     def sync(self, sid):
         with self.exclusive(sid):
             node = self.nodes(sid)[sid]
             try:
                 data = connections.request(node, "snapshot")
-                load = metrics(data["raw"], self.previous.get(sid))
+                load = metrics(data["raw"], self.previous.get(sid) if node["online"] else None)
                 with self.transaction() as db:
                     issue = None
+                    monitoring.record(db, sid, load, clock(), event)
                     if data.get("xray_error"):
                         issue = "Проверьте Xray"
                         db.execute(
@@ -164,7 +189,25 @@ class Panel:
                         ).fetchone()
                         if old and old[0] != data["generation"]:
                             event(db, sid, "service", "xray_restarted")
-                        history.record(db, sid, data, clock())
+                        history.record(db, sid, data, clock(), previous_raw=self.previous.get(sid))
+                        # SSH may have disconnected after Xray accepted a new client.
+                        for pending in db.execute(
+                            "SELECT * FROM pending WHERE sid=?", (sid,)
+                        ).fetchall():
+                            matches = db.execute(
+                                "SELECT id FROM profiles WHERE sid=? AND original=? AND present=1",
+                                (sid, pending["token"]),
+                            ).fetchall()
+                            if len(matches) == 1:
+                                db.execute(
+                                    "UPDATE profiles SET name=?,route=? WHERE id=?",
+                                    (pending["name"], pending["route"], matches[0]["id"]),
+                                )
+                                db.execute(
+                                    "DELETE FROM pending WHERE sid=? AND token=?",
+                                    (sid, pending["token"]),
+                                )
+                                event(db, sid, "profile", "profile_added", pending["name"])
                         if any(p["state"] != "ok" for p in data["profiles"]):
                             issue = "Проверьте счётчики Xray"
                     if not node["online"]:
@@ -179,6 +222,7 @@ class Panel:
                     )
                 self.previous[sid] = data["raw"]
             except Exception as exc:
+                self.previous.pop(sid, None)
                 issue = "Нет связи по SSH" if str(exc) == "ssh" else "Нет замера"
                 with self.transaction() as db:
                     if issue != node["issue"]:
@@ -200,13 +244,18 @@ class Panel:
 
         cleanup = 0
         while not self.demo:
+            workers = {sid: worker for sid, worker in workers.items() if worker.is_alive()}
             for sid in self.nodes():
-                if sid not in workers or not workers[sid].is_alive():
+                if sid not in workers:
                     workers[sid] = threading.Thread(target=poll, args=(sid,), daemon=True)
                     workers[sid].start()
             if clock() > cleanup:
                 with self.transaction() as db:
                     db.execute("DELETE FROM samples WHERE time<?", (clock() - 15 * 86400,))
+                    db.execute("DELETE FROM host_minutes WHERE time<?", (clock() - 7200,))
+                    db.execute("DELETE FROM events WHERE time<?", (clock() - 90 * 86400,))
+                    db.execute("DELETE FROM profiles WHERE sid NOT IN (SELECT sid FROM nodes)")
+                    db.execute("DELETE FROM profile_rates WHERE id NOT IN (SELECT id FROM profiles)")
                 cleanup = clock() + 3600
             time.sleep(2)
 
@@ -224,6 +273,13 @@ class Panel:
                     q.get("profile", "all"),
                     self.demo_time if self.demo else clock(),
                 )
+                for summary in data["by_server"]:
+                    node = nodes[summary["id"]]
+                    summary.update(
+                        online=node["online"],
+                        issue=node["issue"],
+                        alerts=monitoring.warnings(db, node["id"]) if node["online"] else [],
+                    )
                 if data["selection"] != "all":
                     data["settings"] = dict(routes=public_routes(nodes[data["selection"].split(".")[0]]))
                 return data
@@ -260,7 +316,10 @@ class Panel:
                 return history.events(db, nodes, q.get("category", "all"), q.get("before"))
             if path == "/api/comparison":
                 return history.comparison(
-                    db, nodes, q.get("period", "day"), self.demo_time if self.demo else clock()
+                    db,
+                    nodes,
+                    q.get("period", "day"),
+                    (self.demo_time if self.demo else clock()) // 60 * 60,
                 )
             if path == "/api/server-load":
                 loads = {r["sid"]: r["load"] for r in db.execute("SELECT sid,load FROM nodes")}
@@ -271,6 +330,10 @@ class Panel:
                             name=n["name"],
                             provider=n["provider"],
                             issue=n["issue"],
+                            alerts=monitoring.warnings(db, k) if n["online"] else [],
+                            history=monitoring.series(db, k, self.demo_time if self.demo else clock())
+                            if sid != "all"
+                            else None,
                             load=json.loads(loads[k]) if n["online"] and loads[k] else None,
                         )
                         for k, n in nodes.items()
@@ -287,7 +350,10 @@ class Panel:
                     ]
                 }
             return dict(
-                credential=str(uuid.uuid5(uuid.NAMESPACE_DNS, str(args))), key=args.get("email", "test")
+                credential=str(
+                    uuid.uuid5(uuid.NAMESPACE_DNS, node["id"] + args.get("email", args.get("key", "")))
+                ),
+                key=args.get("email", "test"),
             )
         return connections.request(node, op, **args)
 
@@ -300,7 +366,13 @@ class Panel:
         self.nodes(sid)
         with self.exclusive(sid):
             node = self.nodes(sid)[sid]
+            if body.get("revision") is not None and body["revision"] != node["revision"]:
+                raise Problem("conflict")
             if path == "/api/provision":
+                if body.get("operation") == "dismiss":
+                    with self.transaction() as db:
+                        db.execute("DELETE FROM pending WHERE sid=? AND token=?", (sid, body["id"]))
+                    return {}
                 return self.add(node, body)
             if path not in ("/api/profile", "/api/diagnostic"):
                 raise Problem("invalid")
@@ -313,8 +385,8 @@ class Panel:
                 raise Problem("not_active")
             op = "diagnostic" if path == "/api/diagnostic" else body["operation"]
             name = (body.get("name") or row["name"] or row["original"]).strip()
-            if not 0 < len(name) <= 80:
-                raise Problem("invalid")
+            if op == "edit" or (op == "link" and body.get("name")):
+                validate_name(name)
             remote_key = key.split(".", 1)[1]
             if op == "delete":
                 if body.get("confirmed") is not True:
@@ -343,7 +415,12 @@ class Panel:
             link = make_link(route, result, name)
             if op == "link":
                 return link
-            report = self.remote(node, "diagnostic", link=link)
+            try:
+                report = self.remote(node, "diagnostic", link=link)
+            except Problem:
+                with self.transaction() as db:
+                    event(db, sid, "diagnostic", "route_checked", name, "failed")
+                raise
             stages = [dict(key="profile", status="ok")] + report["stages"]
             passed = stages[-1]["key"] == "request" and stages[-1]["status"] == "ok"
             with self.transaction() as db:
@@ -360,12 +437,24 @@ class Panel:
             pending = db.execute(
                 "SELECT * FROM pending WHERE sid=? AND token=?", (sid, token)
             ).fetchone()
-            source = pending or body
+            # A late retry can arrive after a poll has already reconciled the request.
+            completed = db.execute(
+                "SELECT id,name,route FROM profiles WHERE sid=? AND original=? AND present=1",
+                (sid, token),
+            ).fetchone()
+            source = completed or pending or body
             name = source["name"].strip()
             route = routes(node).get(source["route"])
-            if not route or not 0 < len(name) <= 80:
-                raise Problem("invalid")
-            db.execute("INSERT OR IGNORE INTO pending VALUES(?,?,?,?)", (sid, token, name, route["id"]))
+            validate_name(name)
+            if not route:
+                raise Problem("template")
+            if not completed:
+                db.execute(
+                    "INSERT OR IGNORE INTO pending VALUES(?,?,?,?)", (sid, token, name, route["id"])
+                )
+        if completed:
+            result = self.remote(node, "link", key=completed["id"].split(".", 1)[1])
+            return make_link(route, result, name)
         try:
             result = self.remote(node, "add", email=token, flow=route["flow"])
         except Problem:
@@ -382,6 +471,16 @@ class Panel:
             db.execute("DELETE FROM pending WHERE sid=? AND token=?", (sid, token))
             event(db, sid, "profile", "profile_added", name)
         return make_link(route, result, name)
+
+
+def validate_name(name):
+    if (
+        not 0 < len(name) <= 80
+        or not name.isprintable()
+        or "://" in name
+        or re.search(r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}", name, re.I)
+    ):
+        raise Problem("invalid")
 
 
 def make_link(route, result, name):
@@ -433,7 +532,10 @@ class Handler(BaseHTTPRequestHandler):
                     or self.headers.get("Origin") != "http://" + host
                 ):
                     return self.respond(403, {})
-                result = self.server.panel.write(path, q, json.loads(self.rfile.read(n)))
+                body = json.loads(self.rfile.read(n))
+                if not isinstance(body, dict):
+                    raise Problem("invalid")
+                result = self.server.panel.write(path, q, body)
                 if isinstance(result, str):
                     return self.respond(200, result.encode(), "text/plain; charset=utf-8")
             elif path.startswith("/api/"):

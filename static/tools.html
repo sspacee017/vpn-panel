@@ -79,6 +79,20 @@
           </dl>
         </section>
       </div>
+      <section id="hostHistory" hidden aria-labelledby="historyTitle">
+        <div class="tool-header">
+          <h2 id="historyTitle">За последний час</h2>
+          <div class="periods" role="group" aria-label="График нагрузки">
+            <button type="button" data-load="resources" aria-pressed="true">Ресурсы</button>
+            <button type="button" data-load="network" aria-pressed="false">Сеть</button>
+          </div>
+        </div>
+        <div class="history-legend" id="historyLegend"></div>
+        <div class="history-chart" id="historyChart" tabindex="0" role="group" aria-label="Пики по минутам. Стрелки переключают минуты.">
+          <svg id="loadPlot" role="img" aria-label="Пиковые значения по минутам"></svg>
+        </div>
+        <p id="loadHint" class="load-detail" aria-live="polite"></p>
+      </section>
       <p class="load-uptime" id="loadUptime" hidden></p>
     </section>
     <section class="panel tool-panel" id="eventTool" aria-labelledby="eventsTitle" hidden>
@@ -104,7 +118,7 @@
           <button type="button" data-compare="week" aria-pressed="false">Эта неделя</button>
         </div>
       </div>
-      <p class="tool-lead">Одинаковый отрезок каждого периода по UTC.</p>
+      <p class="tool-lead">Сравниваем завершённые минуты с начала каждого периода по UTC.</p>
       <p id="compareStatus" class="tool-lead" role="status"></p>
       <div id="compareResults" hidden>
         <div class="compare-cards">

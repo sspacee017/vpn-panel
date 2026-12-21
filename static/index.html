@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="/style.css">
   <script defer src="/fleet.js"></script>
   <script defer src="/qrcode-generator.js"></script>
+  <script defer src="/qr.js"></script>
   <script defer src="/app.js"></script>
 </head>
 <body>
@@ -40,7 +41,7 @@
         <a class="metric" href="/tools?tab=load" id="speedLink">
           <span class="metric-label">Скорость <span class="metric-arrow" aria-hidden="true">→</span></span>
           <span class="metric-value"><strong id="rate">—</strong></span>
-          <span class="metric-detail">Приём и передача</span>
+          <span class="metric-detail" id="directions">Приём и передача</span>
         </a>
       </div>
       <div class="health" role="group" aria-label="Состояние и обновление">
@@ -94,10 +95,20 @@
         <div id="chartTip" class="chart-tip" hidden></div>
       </div>
     </section>
+    <section class="server-strip" id="serverStrip" aria-label="Трафик по серверам" hidden></section>
     <section id="profiles" class="panel profiles" aria-labelledby="profilesTitle">
       <div class="section-header">
         <h2 id="profilesTitle">Профили Happ</h2>
         <div class="profile-tools">
+          <label class="profile-picker"><span class="sr-only">Сортировка профилей</span>
+            <select id="sortProfiles">
+              <option value="default">По серверу</option>
+              <option value="total">По трафику</option>
+              <option value="rate">По скорости</option>
+              <option value="seen">По активности</option>
+              <option value="name">По имени</option>
+            </select>
+          </label>
           <button type="button" id="activeFilter" aria-controls="profileRows" aria-pressed="false">Активные</button>
           <label class="search"><span aria-hidden="true">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg>

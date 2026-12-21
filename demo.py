@@ -75,6 +75,10 @@ def seed(db, now):
                     rng.randint(200000, 4200000) if active else 0,
                 ),
             )
+            db.execute(
+                "INSERT INTO profile_rates SELECT id,rate*0.85,rate*0.15 FROM profiles WHERE id=?",
+                (key,),
+            )
             samples = []
             for t in range(now // 60 * 60 - 14 * 86400, now + 1, 60):
                 if not active and now - t < 7500:
@@ -89,3 +93,18 @@ def seed(db, now):
                 volume = int(max(0.02, wave) * rng.random() * 4000000 * (3 - j))
                 samples.append((sid, key, t, volume, int(volume * rng.uniform(0.06, 0.32))))
             db.executemany("INSERT INTO samples VALUES(?,?,?,?,?)", samples)
+
+        for minute in range(60):
+            factor = 1 + 0.38 * math.sin(minute * 0.21 + i) + 0.13 * math.cos(minute * 0.83)
+            db.execute(
+                "INSERT INTO host_minutes VALUES(?,?,?,?,?,?,?)",
+                (
+                    sid,
+                    (now // 60 - minute) * 60,
+                    round(load["cpu"]["percent"] * factor, 1),
+                    round(load["memory"]["percent"] + 3 * math.sin(minute * 0.17), 1),
+                    load["disk"]["percent"],
+                    int(load["network"]["down"] * factor),
+                    int(load["network"]["up"] * factor),
+                ),
+            )

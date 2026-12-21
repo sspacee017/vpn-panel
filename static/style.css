@@ -351,3 +351,39 @@ button:disabled {opacity:.55;cursor:default}
   .tools-bar .profile-picker {width:100%;max-width:none}
   .gauge strong {font-size:17px}
 }
+
+/* Per-server totals use a shared scale for the selected period. */
+.server-strip {margin-top:16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:10px}
+.server-strip[hidden]+.panel {margin-top:16px}
+.server-strip+.panel {margin-top:16px}
+.strip-item {display:grid;gap:8px;min-width:0;padding:14px 18px;border:1px solid var(--outline);border-radius:var(--radius)}
+.strip-item:hover {background:var(--hover);border-color:var(--active-outline)}
+.strip-heading,.strip-detail {display:flex;gap:8px;justify-content:space-between;font-variant-numeric:tabular-nums}
+.strip-heading .signal {overflow-wrap:anywhere}
+.strip-heading strong {white-space:nowrap;font-size:16px;font-weight:500}
+.strip-detail {font-size:12px;line-height:16px;color:var(--muted)}
+.strip-detail span:last-child {white-space:nowrap}
+.strip-item meter {appearance:none;height:4px;width:100%;border:0;background:var(--border)}
+.strip-item meter::-webkit-meter-bar {background:var(--border);border:0;border-radius:1px}
+.strip-item meter::-webkit-meter-optimum-value {background:var(--blue)}
+.strip-item meter::-moz-meter-bar {background:var(--blue)}
+#directions {white-space:pre-wrap;word-spacing:1px}
+#profiles .profile-tools {flex-wrap:wrap}
+#profiles .profile-tools .profile-picker {width:160px}
+@media(max-width:760px) {
+  #profiles .section-header {align-items:stretch;flex-direction:column}
+  #profiles .profile-tools .search {flex:1 1 160px}
+  #profiles .profile-tools .search input {min-width:0;width:100%}
+  #profiles .profile-tools .profile-picker {flex:1 1 130px}
+  .server-strip {display:flex;overflow-x:auto;scroll-snap-type:x proximity}
+  .strip-item {flex:1 0 min(82%,280px);scroll-snap-align:start}
+}
+#hostHistory {border-top:1px solid var(--border);padding-top:18px;margin-top:18px}
+#hostHistory h2 {margin:0;font-size:18px;font-weight:500}
+.history-legend {display:flex;gap:8px 20px;flex-wrap:wrap;font-size:13px;font-variant-numeric:tabular-nums;margin:12px 0}
+.history-chart svg {display:block;width:100%;height:154px}
+.history-chart text {font:12px "IBM Plex Sans",system-ui,sans-serif;fill:var(--muted)}
+.history-chart .grid {stroke:var(--grid);stroke-dasharray:3 5}
+.history-chart {cursor:crosshair}
+#loadHint {margin-top:8px}
+.load-detail.warn,.load-status.warn {color:var(--amber)}

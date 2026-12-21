@@ -6,9 +6,11 @@ const download = byId("download");
 const message = byId("provisionMessage");
 const confirmation = byId("confirmed");
 let fileUrl;
+let currentLink;
 let busy = false;
 
 const errors = {
+  conflict: "Настройки сервера изменились. Обновите страницу и выберите маршрут заново.",
   invalid: "Проверьте имя и маршрут. Используйте имя без ссылок и ключей.",
   confirm: "Подтвердите перезапуск выбранного сервиса.",
   busy: "Уже выполняется добавление. Дождитесь окончания операции.",
@@ -31,12 +33,21 @@ function status(text, failed = false) {
 function clearDownload() {
   if (fileUrl) URL.revokeObjectURL(fileUrl);
   fileUrl = undefined;
+  currentLink = undefined;
+  byId("resultActions").hidden = true;
+  byId("newQr").hidden = true;
+  byId("qrCode").width = 0;
+  byId("showNew").textContent = "Показать QR";
+  byId("showNew").setAttribute("aria-expanded","false");
   download.hidden = true;
   download.removeAttribute("href");
 }
 
 function updateButtons() {
-  byId("submitProfile").disabled = busy || !byId("route").options.length;
+  const missing = !byId("route").options.length;
+  byId("submitProfile").disabled = busy || missing;
+  for (const id of ["name","route","confirmed"]) byId(id).disabled = busy || missing;
+  byId("server").disabled = busy;
   for (const button of byId("managedProfiles").querySelectorAll("button")) button.disabled = busy;
 }
 
@@ -58,7 +69,7 @@ async function listProfiles() {
     const name = document.createElement("strong");
     name.textContent = profile.name;
     const metadata = document.createElement("span");
-    metadata.textContent = routeLabels.get(profile.route) ?? "";
+    metadata.textContent = routeLabels.get(profile.route) ?? "Маршрут больше не настроен";
     detail.append(name, metadata);
     const action = document.createElement("button");
     action.type = "button";
@@ -69,7 +80,29 @@ async function listProfiles() {
         provision({id:profile.id, operation:"add", confirmed:true});
       }
     });
-    row.append(detail, action);
+    const dismiss = document.createElement("button");
+    dismiss.type = "button";
+    dismiss.textContent = "Убрать из списка";
+    dismiss.onclick = async () => {
+      if (!confirm("Скрыть незавершённое добавление? Это не удалит профиль на сервере. Сначала проверьте список профилей.")) return;
+      busy = true;
+      updateButtons();
+      try {
+        const response = await fetch(fleet.scoped("/api/provision"), {
+          method:"POST",headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({id:profile.id,operation:"dismiss",revision:fleet.revision()})
+        });
+        if (!response.ok) throw new Error();
+        await listProfiles();
+      } catch {
+        status("Не удалось обновить список. Перезагрузите страницу.",true);
+      } finally {busy=false;updateButtons();}
+    };
+    const controls = document.createElement("div");
+    controls.className = "edit-actions";
+    if (routeLabels.has(profile.route)) controls.append(action);
+    controls.append(dismiss);
+    row.append(detail, controls);
     return row;
   }));
   updateButtons();
@@ -85,17 +118,20 @@ async function provision(payload) {
   byId("provisionResult").scrollIntoView({block:"nearest"});
   try {
     const response = await fetch(fleet.scoped("/api/provision"), {
-      method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(payload)
+      method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({...payload,revision:fleet.revision()})
     });
     if (!response.ok) {
       const result = await response.json();
       status(errors[result.error] ?? "Не удалось выполнить операцию. Проверьте состояние VPS.", true);
       return;
     }
-    fileUrl = URL.createObjectURL(await response.blob());
+    const file = await response.blob();
+    currentLink = (await file.text()).trim();
+    fileUrl = URL.createObjectURL(file);
+    byId("resultActions").hidden = false;
     download.href = fileUrl;
     download.hidden = false;
-    status("Файл готов. Импортируйте ссылку из файла в Happ.");
+    status("Профиль создан на сервере «" + byId("server").selectedOptions[0].text + "». Импортируйте его в Happ.");
     if (payload.operation === "add" && payload.name) form.reset();
     download.focus();
   } catch {
@@ -122,7 +158,33 @@ form.addEventListener("submit", event => {
   provision({id, operation:"add", name, route:byId("route").value, confirmed:confirmation.checked});
 });
 
+byId("copyNew").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(currentLink);
+    status("Ссылка скопирована");
+  } catch { status("Не удалось скопировать ссылку. Скачайте файл Happ.",true); }
+};
+byId("showNew").onclick = () => {
+  const panel = byId("newQr");
+  if (panel.hidden) {
+    try {drawQr(byId("qrCode"),currentLink);}
+    catch {return status("Не удалось построить QR-код. Скопируйте ссылку или скачайте файл.",true);}
+  } else byId("qrCode").width = 0;
+  panel.hidden = !panel.hidden;
+  byId("showNew").textContent = panel.hidden ? "Показать QR" : "Скрыть QR";
+  byId("showNew").setAttribute("aria-expanded",String(!panel.hidden));
+  if (!panel.hidden) panel.scrollIntoView({block:"nearest"});
+};
+byId("dismissLink").onclick = () => {
+  clearDownload();
+  byId("provisionResult").hidden = true;
+  byId("name").focus();
+};
+window.addEventListener("pagehide",clearDownload);
+updateButtons();
 fleet.ready.then(() => {
   if (fleet.scope === "all") return status("Сначала выберите сервер.");
+  byId("routeSettings").href = "/servers?edit=" + encodeURIComponent(fleet.scope);
+  byId("routeSettings").hidden = false;
   listProfiles().catch(() => status("Не удалось загрузить маршруты. Обновите страницу.",true));
 });

@@ -1,0 +1,38 @@
+.registry-actions,.node-actions {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.registry-actions .tool-lead {margin:0 12px 0 0;color:var(--muted)}
+.registry [role=status]:empty {display:none}
+.registry .node {grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) auto;gap:20px}
+.node .node-info,.node .node-health {display:grid;min-width:0;gap:4px;justify-items:start}
+.node .node-info span,.node time {color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+.node-actions {gap:16px;justify-content:flex-end}
+.node-actions a {font-size:14px;line-height:20px;font-weight:400;padding-block:8px}
+.node a:hover {text-decoration:underline;text-underline-offset:3px}
+#formTitle {overflow-wrap:anywhere}
+#serverForm .optional {font-size:12px;color:var(--dim);margin-left:4px}
+#serverForm .create-fields,#serverForm>div {min-width:0}
+#serverForm details[open] {display:block}
+#serverForm details {border-block:1px solid var(--border);padding-block:14px}
+#serverForm details:not([open]) summary {margin:0}
+#serverForm .tool-lead {max-width:90ch}
+#serverForm .dialog-actions {margin-top:0}
+#serverForm code {color:var(--text);font-size:12px}
+#serverForm [aria-invalid=true] {border-color:var(--red)}
+#serverForm #routeNotice {font-size:13px;margin:6px 0 0;color:var(--green)}
+#serverForm input,#serverForm textarea {width:100%}
+#serverForm textarea {font-family:ui-monospace,monospace;font-size:13px;overflow-wrap:anywhere}
+#serverForm .ssh-fields {grid-template-columns:minmax(90px,1fr) minmax(0,2fr)}
+@media(max-width:940px) {
+  .registry .node {grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .node-actions {grid-column:1/-1;justify-content:flex-start}
+  .node-actions button {margin-left:auto}
+}
+@media(max-width:600px) {
+  .registry .section-header {gap:0}
+  .registry-actions {margin-bottom:12px}
+  .registry-actions .tool-lead {width:100%;margin-bottom:6px}
+  .registry-actions .tool-lead:empty {display:none}
+  .registry .node {grid-template-columns:1fr;padding:16px}
+  .node-actions {gap:4px 12px}
+  .node-actions button,#remove {margin:0}
+  #serverForm .dialog-actions {justify-content:flex-start}
+}

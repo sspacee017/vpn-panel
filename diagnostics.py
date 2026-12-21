@@ -16,7 +16,7 @@ def client_config(url, query, port):
     transport = query.get("type", "tcp")
     security = query.get("security", "none")
     stream = {
-        "network": {"tcp": "raw", "ws": "websocket", "xhttp": "xhttp"}[transport],
+        "network": {"tcp": "tcp", "raw": "raw", "ws": "ws", "xhttp": "xhttp"}[transport],
         "security": security,
     }
     if security == "reality":
@@ -24,7 +24,7 @@ def client_config(url, query, port):
             "serverName": query["sni"],
             "password": query["pbk"],
             "shortId": query.get("sid", ""),
-            "fingerprint": query["fp"],
+            "fingerprint": query.get("fp") or "chrome",
             "spiderX": query.get("spx", ""),
         }
     elif security == "tls":
@@ -36,7 +36,11 @@ def client_config(url, query, port):
     if transport == "ws":
         stream["wsSettings"] = {"path": query.get("path", "/"), "host": query.get("host", url.hostname)}
     if transport == "xhttp":
-        stream["xhttpSettings"] = {"path": query.get("path", "/"), "mode": query.get("mode", "auto")}
+        stream["xhttpSettings"] = {
+            "path": query.get("path", "/"),
+            "mode": query.get("mode", "auto"),
+            "host": query.get("host", url.hostname),
+        }
     client = {"id": url.username, "encryption": query.get("encryption", "none")}
     if query.get("flow"):
         client["flow"] = query["flow"]
@@ -155,13 +159,14 @@ def check(link, xray=XRAY):
                         CONTROL_URL,
                     ],
                     capture_output=True,
+                    check=False,
                     timeout=9,
                     text=True,
                 )
                 if (
                     result.returncode == 0
                     and result.stdout.isdecimal()
-                    and 200 <= int(result.stdout) < 600
+                    and 200 <= int(result.stdout) < 400
                 ):
                     stage("request", "ok", since=tick)
                 else:

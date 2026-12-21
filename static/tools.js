@@ -99,7 +99,7 @@ async function routesTool() {
   byId("routeForm").addEventListener("submit", async event => {
     event.preventDefault();
     if (submit.disabled) return;
-    const body = JSON.stringify({id:profile.value, route:route.value});
+    const body = JSON.stringify({id:profile.value, route:route.value, revision:fleet.revision()});
     [submit, profile, route].forEach(field => field.disabled = true);
     result.hidden = false;
     steps.replaceChildren();
@@ -130,6 +130,7 @@ async function routesTool() {
 }
 
 const eventTitles = {
+  limit_high:"Высокая нагрузка", limit_clear:"Нагрузка снизилась",
   collection_ready:"Сбор статистики доступен", collection_lost:"Сбор статистики недоступен",
   service_stats_ready:"Счётчики сервиса снова доступны", service_stats_lost:"Счётчики сервиса недоступны",
   xray_restarted:"Xray перезапустился", profile_added:"Профиль добавлен",
@@ -150,7 +151,7 @@ function eventRow(event) {
   const time = make("time", fullTime.format(ts));
   time.dateTime = ts.toISOString();
   time.title = fullTime.format(ts);
-  meta.append(time, make("span", categories[event.category], event.outcome === "failed" ? "bad" : ""));
+  meta.append(time, make("span", categories[event.category], event.outcome === "failed" ? "bad" : event.outcome === "warning" ? "warn" : ""));
   row.append(copy, meta);
   return row;
 }
@@ -205,6 +206,7 @@ function compareTool() {
       const data = await api("/api/comparison?" + new URLSearchParams({period}));
       if (generation !== revision) return;
       const {current, previous, names} = data;
+      if (current.start === current.end) return status("compareStatus","С начала периода ещё не прошла минута.");
       const now = total(current);
       const old = total(previous);
       const scale = Math.max(1, now || 0, old || 0);
@@ -273,6 +275,86 @@ function loadTool() {
     return bits >= 1e6 ? number.format(bits / 1e6) + " Мбит/с" : number.format(bits / 1e3) + " Кбит/с";
   }
 
+  let historyData;
+  let mode = "resources";
+  let minute = null;
+  const graph = byId("historyChart");
+  const shortTime = new Intl.DateTimeFormat("ru",{hour:"2-digit",minute:"2-digit"});
+  const draw = (tag,attrs,text) => {
+    const element = document.createElementNS("http://www.w3.org/2000/svg",tag);
+    for (const [key,value] of Object.entries(attrs)) element.setAttribute(key,value);
+    if (text) element.textContent = text;
+    return element;
+  };
+  function renderHistory() {
+    if (!historyData || !graph.clientWidth) return;
+    const plot = byId("loadPlot");
+    const {points,start} = historyData;
+    const rows = new Map(points.map(p => [(p.time-start)/60,p]));
+    const lines = mode === "resources"
+      ? [["cpu","Процессор","var(--blue)"],["memory","Память","var(--purple)"],["disk","Диск","var(--green)"]]
+      : [["down","Входящий","var(--blue)"],["up","Исходящий","var(--purple)"]];
+    const max = mode === "resources" ? 100 : Math.max(125,...points.flatMap(p => [p.down,p.up]));
+    const fmt = value => value == null ? "—" : mode === "resources" ? number.format(value)+" %" : rate(value);
+    const time = i => shortTime.format((start+i*60)*1000);
+    const width = graph.clientWidth;
+    const left = mode === "resources" ? 48 : 95;
+    const x = i => left + i * (width-left-6)/59;
+    const y = v => 124 - v * 112/max;
+    plot.setAttribute("viewBox","0 0 "+width+" 154");
+    const marks = [];
+    for (const pct of [0,.5,1]) {
+      marks.push(draw("line",{x1:left,x2:width,y1:y(max*pct),y2:y(max*pct),class:"grid"}));
+      marks.push(draw("text",{x:left-6,y:y(max*pct)+4,"text-anchor":"end"},fmt(max*pct)));
+    }
+    for (const i of width < 500 ? [0,30,59] : [0,15,30,45,59]) {
+      marks.push(draw("text",{x:x(i),y:147,"text-anchor":i===59?"end":i===0?"start":"middle"},time(i)));
+    }
+    const selected = minute ?? 59;
+    const row = rows.get(selected);
+    if (minute !== null) marks.push(draw("line",{x1:x(minute),x2:x(minute),y1:6,y2:124,stroke:"var(--dim)"}));
+    byId("historyLegend").replaceChildren(...lines.map(([key,name,color]) => {
+      let path = "";
+      for (let i=0;i<60;i++) {
+        const value = rows.get(i)?.[key];
+        if (value == null) continue;
+        const connected = rows.get(i-1)?.[key] != null;
+        path += (connected ? "L":"M")+x(i)+" "+y(value);
+        if (i===selected || (!connected && rows.get(i+1)?.[key]==null))
+          marks.push(draw("circle",{cx:x(i),cy:y(value),r:3,fill:color}));
+      }
+      marks.push(draw("path",{d:path,stroke:color,fill:"none","stroke-width":2}));
+      const label = make("span",name+" · "+fmt(row?.[key]));
+      label.style.color = color;
+      return label;
+    }));
+    plot.replaceChildren(...marks);
+    text("loadHint",time(selected)+" · "+(row ? "Максимум за минуту" : "Нет замера"));
+  }
+  for (const button of document.querySelectorAll("[data-load]")) {
+    button.addEventListener("click",() => {
+      mode = button.dataset.load;
+      document.querySelectorAll("[data-load]").forEach(b=>b.setAttribute("aria-pressed",String(b===button)));
+      renderHistory();
+    });
+  }
+  graph.addEventListener("pointermove",e=>{
+    const rect = graph.getBoundingClientRect();
+    const left = mode === "resources" ? 48 : 95;
+    minute = Math.max(0,Math.min(59,Math.round((e.clientX-rect.left-left)*59/(rect.width-left-6))));
+    renderHistory();
+  });
+  const reset = () => {minute=null;renderHistory();};
+  graph.addEventListener("pointerleave",reset);
+  graph.addEventListener("blur",reset);
+  graph.addEventListener("keydown",event=>{
+    if (!["ArrowLeft","ArrowRight"].includes(event.key)) return;
+    event.preventDefault();
+    minute = Math.max(0,Math.min(59,(minute ?? 59)+(event.key==="ArrowLeft"?-1:1)));
+    renderHistory();
+  });
+  new ResizeObserver(renderHistory).observe(graph);
+
   function render(data) {
     byId("loadMetrics").hidden = false;
     gauge("loadCpu", data.cpu.percent);
@@ -310,6 +392,7 @@ function loadTool() {
       title.append(link,make("p",server.provider,"load-detail"));
       row.append(title);
       if (server.issue && server.load) title.append(make("p",server.issue,"load-detail warn"));
+      if (server.alerts.length) title.append(make("p","Высокая нагрузка · " + server.alerts.join(", "),"load-detail warn"));
       const data = server.load;
       if (!data) {
         row.append(make("span",server.issue || "Ждём замер","signal warn"));
@@ -336,7 +419,7 @@ function loadTool() {
     if (document.hidden || active) return;
     const controller = new AbortController();
     active = controller;
-    let delay = 15000;
+    const delay = 10000;
     try {
       const data = await api("/api/server-load", {signal:controller.signal});
       if (active !== controller) return;
@@ -344,9 +427,13 @@ function loadTool() {
       else {
         const server = data.servers[0];
         text("loadTitle","Нагрузка · " + server.name);
+        historyData = server.history;
+        byId("hostHistory").hidden = !historyData?.points.length;
+        renderHistory();
         if (server.load) {
           render(server.load);
-          if (server.issue) status("loadStatus",server.issue,"warn");
+          const notices = [server.issue,server.alerts.length ? "Высокая нагрузка · "+server.alerts.join(", ") : ""].filter(Boolean);
+          if (notices.length) status("loadStatus",notices.join(" · "),"warn");
         }
         else {
           byId("loadMetrics").hidden = byId("loadUptime").hidden = true;
@@ -354,7 +441,11 @@ function loadTool() {
         }
       }
     } catch (error) {
-      if (error.name !== "AbortError") status("loadStatus", "Свежий замер недоступен", "error");
+      if (error.name !== "AbortError") {
+        byId("loadMetrics").hidden = byId("loadUptime").hidden = true;
+        byId("overview").replaceChildren();
+        status("loadStatus", "Свежий замер недоступен", "error");
+      }
     } finally {
       if (active === controller) {
         active = undefined;

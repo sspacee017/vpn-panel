@@ -8,6 +8,8 @@
   <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=5">
   <link rel="stylesheet" href="/style.css">
   <script defer src="/fleet.js"></script>
+  <script defer src="/qrcode-generator.js"></script>
+  <script defer src="/qr.js"></script>
   <script defer src="/manage.js"></script>
 </head>
 <body>
@@ -26,7 +28,9 @@
   <main id="main" class="manage">
     <section class="panel manage-section" aria-labelledby="createTitle">
       <h1 id="createTitle">Новый профиль Happ</h1>
-      <div class="target">Сервер <label class="profile-picker"><span class="sr-only">Сервер</span><select id="server" required><option value="">Выберите сервер</option></select></label></div>
+      <div class="target">Сервер <label class="profile-picker"><span class="sr-only">Сервер</span><select id="server" required><option value="">Выберите сервер</option></select></label>
+        <a class="fresh" id="routeSettings" hidden>Настроить сервер</a>
+      </div>
       <form id="createProfile">
         <div class="create-fields">
           <label>Имя профиля<input id="name" name="name" maxlength="80" autocomplete="off" required placeholder="Например, Мой iPhone"></label>
@@ -39,7 +43,13 @@
       </form>
       <div id="provisionResult" class="provision-result" hidden>
         <p id="provisionMessage" role="status"></p>
-        <a id="download" class="download-link" download="Space-VPN.txt" hidden>Скачать файл Happ</a>
+        <div class="edit-actions" id="resultActions" hidden>
+          <button type="button" id="copyNew">Скопировать ссылку</button>
+          <button type="button" id="showNew" aria-expanded="false" aria-controls="newQr">Показать QR</button>
+          <a id="download" class="download-link" download="Space-VPN.txt" hidden>Скачать файл Happ</a>
+          <button type="button" id="dismissLink">Закрыть</button>
+        </div>
+        <div id="newQr" class="qr-panel" hidden><canvas id="qrCode" role="img" aria-label="QR-код для импорта в Happ"></canvas></div>
       </div>
     </section>
     <section id="pendingProfiles" class="panel manage-section" aria-labelledby="managedTitle" hidden>

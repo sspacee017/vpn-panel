@@ -178,6 +178,9 @@ class FleetTest(unittest.TestCase):
 
 class RemoteTest(unittest.TestCase):
     def setUp(self):
+        service = patch("remote.verify_service", return_value="generation")
+        service.start()
+        self.addCleanup(service.stop)
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.path = Path(temp.name) / "test.json"

@@ -3,6 +3,7 @@
 const fleet = (() => {
   const picker = document.getElementById("server");
   const query = new URLSearchParams(location.search);
+  let servers = [];
   const scope = query.get("server") || "all";
 
   function scoped(path, id = scope) {
@@ -23,6 +24,7 @@ const fleet = (() => {
     const response = await fetch("/api/servers");
     if (!response.ok) throw new Error();
     const data = await response.json();
+    servers = data.servers;
     if (data.demo) {
       const badge = document.createElement("span");
       badge.textContent = "Демо";
@@ -48,5 +50,9 @@ const fleet = (() => {
     error.textContent = "Список серверов недоступен. Обновите страницу.";
     document.querySelector("main").prepend(error);
   });
-  return {ready, scoped, scope};
+  function revision(id = scope) {
+    return servers.find(server => server.id === id)?.revision;
+  }
+
+  return {ready, scoped, scope, revision};
 })();
