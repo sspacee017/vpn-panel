@@ -1,0 +1,46 @@
+.subscriptions {max-width:1180px;padding-block:32px}
+.subscriptions h1,.subscriptions h2,.subscriptions h3,.subscriptions p {margin:0;overflow-wrap:anywhere}
+.subscriptions h1 {font-size:30px;line-height:36px;font-weight:600}
+.subscriptions h3 {font-size:16px;font-weight:500}
+.subscriptions h2 {min-width:0}
+.sub-head,.sub-device,.sub-destination {display:flex;align-items:center;justify-content:space-between;gap:12px}
+.sub-head>button {flex:none}
+.subscriptions .sub-help {color:var(--muted);max-width:86ch;margin:12px 0;line-height:21px}
+.subscriptions a {color:var(--blue)}
+.sub-layout {margin-top:22px;display:grid;grid-template-columns: minmax(230px,28%) minmax(0,1fr);gap:20px;align-items:start}
+.subscriptions aside {padding:12px;min-width:0}
+#subPanel {margin:0;min-width:0}
+#searchSub,#subUrl {width:100%}
+#subList {margin-top:12px;max-height:62vh;overflow:auto}
+#subList button {width:100%;text-align:left;display:grid;gap:4px;padding:12px;border-color:transparent;overflow-wrap:anywhere}
+#subList button[aria-current] {border-color:var(--outline);background:#09131b}
+#subList button[aria-current] strong {color:var(--blue)}
+#subList strong {font-weight:500}
+#subList span,.sub-device span,.sub-destination span {color:var(--muted);font-size:13px}
+#subList .disabled {color:var(--amber)}
+.sub-destination,.sub-device,.sub-choice {border-top:1px solid var(--border);padding-block:14px;overflow-wrap:anywhere}
+.sub-destination div,.sub-device div {display:grid;gap:3px;min-width:0}
+.sub-device .edit-actions {display:flex}
+.sub-destination strong,.sub-device strong {font-weight:500}
+.sub-device button {min-height:32px;padding:5px 8px;font-size:13px}
+.sub-section {border-top:1px solid var(--border);margin-top:20px;padding-top:18px}
+.sub-section summary {cursor:pointer;font-weight:500}
+#subSecret {padding:16px 0}
+#subSecret input {margin-bottom:10px;font-family:monospace}
+#notice:not(:empty) {margin:0 0 16px}
+#choices,#destList {margin:16px 0}
+#subForm h2 {margin-bottom:16px}
+#subForm h3 {margin-top:24px}
+.sub-choice label {min-width:0;display:grid;gap:4px;color:var(--muted);font-size:13px}
+.sub-choice .sub-check {display:flex;align-items:center;gap:9px;color:var(--text);font-size:15px;cursor:pointer}
+.sub-check input {min-height:0;accent-color:var(--blue);width:16px;height:16px;margin:0}
+.sub-inputs {margin-top:12px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.sub-inputs :is(select,input) {min-width:0;max-width:100%;width:100%;color:var(--text);font-size:14px}
+@media (max-width:800px) {
+  .sub-layout {grid-template-columns:minmax(0,1fr);gap:12px}
+  .subscriptions {padding-block:20px}
+  #subList {max-height:180px}
+  .sub-inputs {grid-template-columns:minmax(0,1fr)}
+  .sub-head,.sub-device,.sub-destination {flex-wrap:wrap}
+  #subForm .create-fields {grid-template-columns:minmax(0,1fr)}
+}

@@ -1,0 +1,56 @@
+.access-toolbar,.access-filters,.access-check,.access-field,.access-date,.access-name {display:flex;align-items:center;gap:8px}
+.access-toolbar {padding:0 24px 16px;flex-wrap:wrap;gap:8px 12px}
+.access-check,.access-field,#accessCount {color:var(--muted)}
+.access-check {min-height:36px;cursor:pointer}
+.access-toolbar input,.access-name input,#accessDialog input[type="checkbox"] {margin:0;padding:0;width:16px;height:16px;min-height:0;flex:none;accent-color:var(--blue);cursor:pointer}
+.access-filters {margin-left:auto}
+.access-filters .profile-picker {max-width:175px}
+#accessCount {font-variant-numeric:tabular-nums;font-size:13px}
+#profiles .access-selected {background:color-mix(in srgb,var(--blue) 8%,var(--canvas))}
+.access-name {min-width:0}
+.access-name .profile-name {min-width:0}
+#profileRows td {overflow-wrap:anywhere}
+#profileRows td:first-child {max-width:300px}
+button.access-open {display:block;max-width:100%;margin-left:24px;padding:2px 0;min-height:24px;font-weight:400;font-size:13px;line-height:18px;text-align:left;background:none;border:none;color:var(--muted);overflow-wrap:anywhere}
+button.access-open:hover {color:var(--blue);text-decoration:underline;text-underline-offset:3px}
+#profileRows td:first-child .access-info {margin-left:24px}
+button.access-open.warn {color:var(--amber)}
+button.access-open.bad {color:var(--red)}
+#profileRows small.access-info {font-variant-numeric:tabular-nums;line-height:18px;color:var(--muted)}
+#profileRows small.access-info.warn {color:var(--amber)}
+#accessDialog {width:min(510px,calc(100% - 24px));max-height:calc(100% - 24px);overflow:auto;overflow-wrap:anywhere}
+#accessDialog fieldset {margin:0;padding:0;min-width:0;border:0}
+#accessDialog .profile-picker {display:block;max-width:none}
+#accessDialog .access-check {display:flex;align-items:flex-start;margin:12px 0 0;min-height:0}
+#accessDialog .access-field {margin:16px 0 4px}
+#accessDialog .access-field label {cursor:pointer;margin:0}
+#accessDialog .access-check input {margin-top:2px}
+#accessDialog input:disabled {opacity:.55}
+#accessDialog summary {margin-top:8px;cursor:pointer;color:var(--blue)}
+#accessList {list-style:none;padding:0 8px;max-height:120px;overflow:auto;border-left:1px solid var(--outline);margin:8px 0}
+#accessList li {white-space:pre-line}
+#accessList li+li {margin-top:4px}
+.access-date input {min-width:0}
+#accessDialog #accessZone,#accessDialog #quotaHelp,#accessConsent p {font-size:13px;color:var(--dim)}
+#accessConsent {border-top:1px solid var(--border);margin-top:16px}
+#accessConsent p {margin-left:24px}
+#accessHint,#accessDialog #accessMessage,#accessDialog #accessBulkHint {margin-top:12px}
+#accessMessage {white-space:pre-line}
+#accessTarget {white-space:pre-line;font-variant-numeric:tabular-nums}
+@media (max-width:930px) {
+  .access-filters {width:100%;order:-1}
+  .access-filters .profile-picker {flex:1;max-width:none}
+}
+@media (max-width:850px) {
+  #profileRows td:first-child {max-width:none}
+  .access-toolbar {padding-inline:16px}
+}
+@media (max-width:500px) {
+  #accessDialog {padding:16px}
+  .access-date {align-items:stretch;flex-direction:column}
+  #accessApply,#accessCancel {min-width:0;white-space:normal}
+  #accessCount {margin-left:auto}
+  #accessBatch {flex:1 0 50%}
+  .access-filters {flex-wrap:wrap}
+  .access-filters .profile-picker {flex:1 1 124px}
+}

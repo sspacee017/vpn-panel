@@ -19,14 +19,23 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qsl, quote, urlsplit
 
+import access
+import analytics
 import connections
 import history
 import monitoring
+import subscriptions
 from connections import Problem, routes
 from server_metrics import metrics
 
 STATIC = Path(__file__).resolve().parent / "static"
-PAGES = {"/": "index.html", "/manage": "manage.html", "/servers": "servers.html", "/tools": "tools.html"}
+PAGES = {
+    "/": "index.html",
+    "/manage": "manage.html",
+    "/servers": "servers.html",
+    "/tools": "tools.html",
+    "/subscriptions": "subscriptions.html",
+}
 
 
 def clock():
@@ -47,12 +56,16 @@ def event(db, sid, category, code, subject=None, outcome=None):
 class Panel:
     def __init__(self, path, demo=False):
         self.demo = demo
+        self.feed_cache = {}
+        self.feed_origin = None
         self.lock = threading.RLock()
         self.operations = weakref.WeakValueDictionary()
         self.previous = {}
         self.db = sqlite3.connect(":memory:" if demo else path, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
-        self.db.executescript(history.SCHEMA + monitoring.SCHEMA)
+        self.db.executescript(
+            history.SCHEMA + monitoring.SCHEMA + access.SCHEMA + analytics.SCHEMA + subscriptions.SCHEMA
+        )
         if demo:
             import demo as fixtures
 
@@ -112,7 +125,8 @@ class Panel:
                     raise Problem("config")
                 return dict(
                     count=len(result["profiles"]),
-                    stats=result["stats"] and all(r["state"] == "ok" for r in result["profiles"]),
+                    stats=result["stats"]
+                    and all(r["state"] in ("ok", "paused") for r in result["profiles"]),
                 )
             with self.transaction() as db:
                 nodes = self.nodes()
@@ -161,8 +175,10 @@ class Panel:
                     self.previous.pop(sid, None)
             return dict(id=sid)
 
-    @staticmethod
-    def detach(db, sid):
+    def detach(self, db, sid):
+        self.feed_cache.pop(sid, None)
+        db.execute("DELETE FROM destinations WHERE sid=?", (sid,))
+        analytics.detach(db, sid)
         db.execute("DELETE FROM nodes WHERE sid=?", (sid,))
         db.execute("DELETE FROM alerts WHERE sid=?", (sid,))
         db.execute("DELETE FROM pending WHERE sid=?", (sid,))
@@ -171,7 +187,10 @@ class Panel:
         with self.exclusive(sid):
             node = self.nodes(sid)[sid]
             try:
-                data = connections.request(node, "snapshot")
+                with self.transaction() as db:
+                    requested = subscriptions.keys(db, sid)
+                data = connections.request(node, "snapshot", subscription_keys=requested)
+                credentials = data.pop("credentials", {})
                 load = metrics(data["raw"], self.previous.get(sid) if node["online"] else None)
                 with self.transaction() as db:
                     issue = None
@@ -208,7 +227,7 @@ class Panel:
                                     (sid, pending["token"]),
                                 )
                                 event(db, sid, "profile", "profile_added", pending["name"])
-                        if any(p["state"] != "ok" for p in data["profiles"]):
+                        if any(p["state"] not in ("ok", "paused") for p in data["profiles"]):
                             issue = "Проверьте счётчики Xray"
                     if not node["online"]:
                         event(db, sid, "service", "collection_ready")
@@ -220,6 +239,7 @@ class Panel:
                         "UPDATE nodes SET updated=?,issue=?,load=? WHERE sid=?",
                         (clock(), issue, json.dumps(load), sid),
                     )
+                    self.feed_cache[sid] = credentials
                 self.previous[sid] = data["raw"]
             except Exception as exc:
                 self.previous.pop(sid, None)
@@ -229,6 +249,9 @@ class Panel:
                         event(db, sid, "service", "collection_lost", issue, "failed")
                     db.execute("UPDATE nodes SET issue=? WHERE sid=?", (issue, sid))
 
+                return False
+        return not data.get("xray_error")
+
     def monitor(self):
         workers = {}
 
@@ -236,7 +259,8 @@ class Panel:
             while True:
                 started = time.monotonic()
                 try:
-                    self.sync(sid)
+                    if self.sync(sid):
+                        access.enforce(self, sid, clock())
                 except Problem as exc:
                     if str(exc) != "busy":
                         return
@@ -251,8 +275,9 @@ class Panel:
                     workers[sid].start()
             if clock() > cleanup:
                 with self.transaction() as db:
+                    analytics.archive(db, clock())
                     db.execute("DELETE FROM samples WHERE time<?", (clock() - 15 * 86400,))
-                    db.execute("DELETE FROM host_minutes WHERE time<?", (clock() - 7200,))
+                    db.execute("DELETE FROM host_minutes WHERE time<?", (clock() - 31 * 86400,))
                     db.execute("DELETE FROM events WHERE time<?", (clock() - 90 * 86400,))
                     db.execute("DELETE FROM profiles WHERE sid NOT IN (SELECT sid FROM nodes)")
                     db.execute("DELETE FROM profile_rates WHERE id NOT IN (SELECT id FROM profiles)")
@@ -263,6 +288,10 @@ class Panel:
         sid = q.get("server", "all")
         with self.transaction() as db:
             nodes = self.nodes(sid)
+            if path == "/api/analytics":
+                return analytics.read(db, nodes, q, self.demo_time if self.demo else clock())
+            if path == "/api/subscriptions":
+                return subscriptions.read(self, db, self.nodes(), clock())
             if path == "/api/servers":
                 return dict(servers=list(nodes.values()), demo=self.demo)
             if path == "/api/dashboard":
@@ -273,6 +302,7 @@ class Panel:
                     q.get("profile", "all"),
                     self.demo_time if self.demo else clock(),
                 )
+                access.annotate(db, data["profiles"], clock())
                 for summary in data["by_server"]:
                     node = nodes[summary["id"]]
                     summary.update(
@@ -343,6 +373,8 @@ class Panel:
 
     def remote(self, node, op, **args):
         if self.demo:
+            if op == "access":
+                return {}
             if op == "diagnostic":
                 return {
                     "stages": [
@@ -360,12 +392,22 @@ class Panel:
     def write(self, path, q, body):
         if path == "/api/servers":
             return self.configure(body)
+        if path == "/api/access":
+            return access.write(self, body, clock())
+        if path == "/api/subscriptions":
+            with self.transaction() as db:
+                return subscriptions.write(self, db, self.nodes(), body, clock())
         sid = q["server"]
         if sid == "all":
             raise Problem("invalid")
         self.nodes(sid)
         with self.exclusive(sid):
             node = self.nodes(sid)[sid]
+            if path == "/api/analytics":
+                with self.transaction() as db:
+                    return analytics.write(
+                        db, {sid: node}, body, self.demo_time if self.demo else clock()
+                    )
             if body.get("revision") is not None and body["revision"] != node["revision"]:
                 raise Problem("conflict")
             if path == "/api/provision":
@@ -399,6 +441,8 @@ class Panel:
                     raise
                 with self.transaction() as db:
                     db.execute("UPDATE profiles SET present=0 WHERE id=?", (key,))
+                    db.execute("DELETE FROM destinations WHERE profile=?", (key,))
+                    self.feed_cache.get(sid, {}).pop(remote_key, None)
                     event(db, sid, "profile", "profile_deleted", name)
                 return {}
             route = routes(node).get(body.get("route"))
@@ -411,6 +455,9 @@ class Panel:
                 return {}
             if not route or op not in ("link", "diagnostic"):
                 raise Problem("template")
+            with self.transaction() as db:
+                if access.denied(db, key, clock()):
+                    raise Problem("blocked")
             result = self.remote(node, "link", key=remote_key)
             link = make_link(route, result, name)
             if op == "link":
@@ -448,6 +495,8 @@ class Panel:
             validate_name(name)
             if not route:
                 raise Problem("template")
+            if completed and access.denied(db, completed["id"], clock()):
+                raise Problem("blocked")
             if not completed:
                 db.execute(
                     "INSERT OR IGNORE INTO pending VALUES(?,?,?,?)", (sid, token, name, route["id"])
@@ -565,7 +614,13 @@ def main():
     parser.add_argument("--demo", action="store_true")
     parser.add_argument("--port", type=int, default=18976)
     parser.add_argument("--data", type=Path, default=Path.home() / ".space-vpn-panel")
+    parser.add_argument("--subscription-url", type=subscriptions.origin, metavar="HTTPS_ORIGIN")
+    parser.add_argument("--subscription-port", type=int, default=18977)
     args = parser.parse_args()
+    if args.demo and args.subscription_url:
+        parser.error("В деморежиме внешние ссылки отключены.")
+    if not 0 <= args.subscription_port <= 65535:
+        parser.error("Проверьте порт подписок.")
     os.umask(0o077)
     auth = None
     if not args.demo:
@@ -576,9 +631,20 @@ def main():
             parser.error("Нужно хотя бы 12 символов")
         auth = b"Basic " + base64.b64encode(("admin:" + password).encode())
         args.data.mkdir(parents=True, exist_ok=True, mode=0o700)
-    with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
+    with contextlib.ExitStack() as stack:
+        server = stack.enter_context(ThreadingHTTPServer(("127.0.0.1", args.port), Handler))
         server.auth = auth
         server.panel = Panel(args.data / "panel.sqlite", args.demo)
+        if args.subscription_url or args.demo:
+            feed = stack.enter_context(
+                ThreadingHTTPServer(
+                    ("127.0.0.1", 0 if args.demo else args.subscription_port), subscriptions.FeedHandler
+                )
+            )
+            feed.panel = server.panel
+            server.panel.feed_origin = args.subscription_url or f"http://127.0.0.1:{feed.server_port}"
+            threading.Thread(target=feed.serve_forever, daemon=True).start()
+            stack.callback(feed.shutdown)
         if not args.demo:
             threading.Thread(target=server.panel.monitor, daemon=True).start()
         print(f"http://127.0.0.1:{server.server_port}", flush=True)

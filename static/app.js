@@ -12,7 +12,7 @@ const intervals = {
 };
 const limits = {left:56, right:9, top:10, bottom:26};
 const statuses = {
-  unavailable:["Нет данных", ""], disabled:["Нет данных", ""], waiting:["Нет данных", ""],
+  paused:["Доступ приостановлен", "warn"], unavailable:["Нет данных", ""], disabled:["Нет данных", ""], waiting:["Нет данных", ""],
   recent:["Недавно активен", "fresh"], quiet:["Нет свежего трафика", ""]
 };
 let dashboard;
@@ -27,6 +27,7 @@ let existingUrl;
 let existingLink;
 const editor = byId("editDialog");
 const editorErrors = {
+  blocked: "Доступ приостановлен. Проверьте ограничения профиля.",
   conflict: "Настройки сервера изменились. Обновите страницу.",
   invalid: "Проверьте имя и маршрут. Используйте имя без ссылок и ключей.",
   template: "Шаблон Happ больше не соответствует маршруту профиля.",
@@ -175,7 +176,7 @@ function renderProfileTraffic(source, settings) {
 function updateDiagnosticLink() {
   const link = byId("openDiagnostic");
   const route = byId("editRoute").value;
-  link.hidden = !route;
+  link.hidden = !route || editing?.restricted;
   if (route) link.href = "/tools?" + new URLSearchParams({tab:"routes", server:editing.sid, profile:editing.id, route});
 }
 
@@ -205,7 +206,7 @@ function renderTable() {
   if (!dashboard) return;
   const search = byId("search").value.trim().toLocaleLowerCase("ru");
   const matches = p => (p.name + " " + p.server + " " + p.transport).toLocaleLowerCase("ru").includes(search);
-  const rows = dashboard.profiles.filter(p => matches(p) && (!activeOnly || p.recent));
+  const rows = accessControls.filter(dashboard.profiles).filter(p => matches(p) && (!activeOnly || p.recent));
   const sort = byId("sortProfiles").value;
   const compare = (a,b) => a.localeCompare(b,"ru",{numeric:true});
   const amount = p => p.down == null ? -1 : p.down + p.up;
@@ -213,6 +214,7 @@ function renderTable() {
   else if (sort === "default") rows.sort((a,b) => compare(a.server,b.server));
   else if (sort === "total") rows.sort((a,b) => amount(b)-amount(a));
   else rows.sort((a,b) => (b[sort] ?? -1) - (a[sort] ?? -1));
+  accessControls.prepare(rows);
   const activeEdit = document.activeElement?.dataset.editId;
   const activeTraffic = document.activeElement?.dataset.trafficId;
   const nextRows = rows.map(profile => {
@@ -232,7 +234,7 @@ function renderTable() {
     row.cells[1].dataset.label = "Сервер";
     const status = make("span");
     const key = profile.state === "ok" ? (profile.recent ? "recent" : "quiet") : profile.state;
-    setSignal(status, statuses[key]);
+    setSignal(status, statuses[key] ?? statuses.unavailable);
     const statusCell = row.insertCell();
     statusCell.append(status);
     if (profile.state === "ok") {
@@ -240,7 +242,7 @@ function renderTable() {
       rate.title = "↓ " + speed(profile.rate_down) + " · ↑ " + speed(profile.rate_up);
       statusCell.append(rate);
     }
-    if (profile.state !== "ok") {
+    if (profile.state !== "ok" && profile.state !== "paused") {
       if (profile.state === "disabled") statusCell.append(make("small", "Нет счётчиков профиля"));
       const measurement = make("small");
       const date = make("time");
@@ -262,6 +264,7 @@ function renderTable() {
       row.insertCell();
       return row;
     }
+    accessControls.decorate(row, profile);
     const button = make("button", null, "edit");
     button.type = "button";
     button.dataset.editId = profile.id;
@@ -279,16 +282,18 @@ function renderTable() {
   });
   const table = byId("profileRows");
   table.replaceChildren(...nextRows);
+  accessControls.finish();
   if (activeEdit) focusEdit(activeEdit);
   if (activeTraffic) table.querySelector('[data-traffic-id="' + activeTraffic + '"]')?.focus({preventScroll:true});
   byId("emptyProfiles").hidden = Boolean(rows.length);
-  label("emptyProfiles", search ? "Нет совпадений" : activeOnly ? "Нет активных профилей за последние 60 секунд" : "Профилей пока нет. ");
-  if (!search && !activeOnly && !rows.length) {
+  const filtered = search || accessControls.filtered();
+  label("emptyProfiles", filtered ? "Нет совпадений" : activeOnly ? "Нет активных профилей за последние 60 секунд" : "Профилей пока нет. ");
+  if (!filtered && !activeOnly && !rows.length) {
     const link = make("a","Добавить профиль","fresh");
     link.href = fleet.scoped("/manage");
     byId("emptyProfiles").append(link);
   }
-  const services = activeOnly ? [] : dashboard.services.filter(matches);
+  const services = activeOnly || accessControls.filtered() ? [] : dashboard.services.filter(matches);
   byId("serviceSection").hidden = !services.length;
   byId("serviceRows").replaceChildren(...services.map(p => make("li",
     p.name + " · входящий " + bytes(p.down) + " · исходящий " + bytes(p.up)
@@ -461,7 +466,7 @@ async function openEditor(profile) {
     if (!editor.open || editing !== profile) return;
     const settings = data.editable.find(item => item.id === profile.id);
     if (!settings) throw new Error();
-    editing = {...settings, sid:profile.sid, server:profile.server};
+    editing = {...settings, sid:profile.sid, server:profile.server, restricted:accessControls.restricted(profile)};
     name.value = settings.name;
     name.placeholder = settings.default_name;
     select.replaceChildren(...settings.routes.map(route => new Option(route.name, route.id)));
@@ -469,12 +474,13 @@ async function openEditor(profile) {
     select.value = settings.route ?? "";
     select.disabled = settings.routes.length < 2;
     name.disabled = false;
-    byId("prepareLink").disabled = !settings.route;
-    byId("showQr").disabled = !settings.route;
+    byId("prepareLink").disabled = !settings.route || editing.restricted;
+    byId("showQr").disabled = !settings.route || editing.restricted;
     byId("saveEdit").disabled = false;
     byId("showDelete").disabled = false;
     updateDiagnosticLink();
     byId("editResult").hidden = true;
+    if (editing.restricted) editStatus(editorErrors.blocked);
     name.select();
   } catch {
     if (editor.open && editing === profile) editStatus("Настройки не загрузились. Откройте профиль ещё раз.", true);
@@ -521,8 +527,8 @@ async function submitEdit(operation, showQr = false) {
   } finally {
     editBusy = false;
     [...buttons, ...fields].forEach(element => element.disabled = false);
-    byId("prepareLink").disabled = !route;
-    byId("showQr").disabled = !route;
+    byId("prepareLink").disabled = !route || editing.restricted;
+    byId("showQr").disabled = !route || editing.restricted;
     byId("showDelete").disabled = false;
     byId("editRoute").disabled = editing.routes.length < 2;
     if (showQr) byId("showQr").focus({preventScroll:true});
@@ -624,6 +630,7 @@ byId("search").addEventListener("input", renderTable);
 byId("activeFilter").addEventListener("click", () => filterActive(!activeOnly));
 byId("showActive").addEventListener("click", () => {
   byId("search").value = "";
+  accessControls.clearFilters();
   filterActive(true);
   byId("profiles").scrollIntoView({block:"start"});
   byId("activeFilter").focus({preventScroll:true});

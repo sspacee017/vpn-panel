@@ -189,7 +189,11 @@ def dashboard(db, nodes, period, selection, now):
         collection = "waiting"
     elif not online:
         collection = "down"
-    elif online < len(nodes) or measured < len(rows) or any(n["issue"] for n in nodes.values()):
+    elif (
+        online < len(nodes)
+        or measured < sum(p["state"] != "paused" for p in profiles)
+        or any(n["issue"] for n in nodes.values())
+    ):
         collection = "partial"
     else:
         collection = "ok"

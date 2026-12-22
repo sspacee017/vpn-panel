@@ -3,6 +3,11 @@
 import json
 import math
 import random
+import secrets
+from datetime import datetime, timezone
+
+import connections
+import subscriptions
 
 
 def seed(db, now):
@@ -94,17 +99,49 @@ def seed(db, now):
                 samples.append((sid, key, t, volume, int(volume * rng.uniform(0.06, 0.32))))
             db.executemany("INSERT INTO samples VALUES(?,?,?,?,?)", samples)
 
-        for minute in range(60):
+        db.execute("INSERT INTO traffic_budgets VALUES(?,?)", (sid, [330, 530, 250][i]))
+        for minute in range(7 * 1440):
+            if sid == "fi" and 1520 < minute < 1650:
+                continue
             factor = 1 + 0.38 * math.sin(minute * 0.21 + i) + 0.13 * math.cos(minute * 0.83)
             db.execute(
                 "INSERT INTO host_minutes VALUES(?,?,?,?,?,?,?)",
                 (
                     sid,
                     (now // 60 - minute) * 60,
-                    round(load["cpu"]["percent"] * factor, 1),
+                    round(
+                        min(
+                            99, load["cpu"]["percent"] * factor * (1 + 0.22 * math.sin(minute / 235 + i))
+                        ),
+                        1,
+                    ),
                     round(load["memory"]["percent"] + 3 * math.sin(minute * 0.17), 1),
                     load["disk"]["percent"],
                     int(load["network"]["down"] * factor),
                     int(load["network"]["up"] * factor),
                 ),
             )
+
+    month = datetime.fromtimestamp(now, timezone.utc).strftime("%Y-%m")
+    for key, group, limit, used, days in (
+        ("nl.0", "Семья", 100, 38, 5),
+        ("de.1", "Семья", 50, 19, 5),
+        ("fi.0", "Работа", 200, 110, 28),
+    ):
+        db.execute(
+            """INSERT INTO profile_access(id,label,quota,used,expires,monthly,month)
+                       VALUES(?,?,?,?,?,1,?)""",
+            (key, group, limit * 2**30, used * 2**30, now + days * 86400, month),
+        )
+    db.execute(
+        "INSERT INTO subscriptions VALUES(?,?,?,?,?,1)",
+        ("anna", "Анна", secrets.token_urlsafe(32), 3, secrets.token_hex(10)),
+    )
+    for sid, profile, label in (("nl", "nl.0", "🇳🇱 Нидерланды"), ("de", "de.1", "🇩🇪 Германия")):
+        settings = json.loads(db.execute("SELECT config FROM nodes WHERE sid=?", (sid,)).fetchone()[0])
+        route = next(iter(connections.routes(settings)))
+        db.execute("INSERT INTO destinations VALUES(?,?,?,?,?)", ("anna", sid, profile, route, label))
+    row = db.execute("SELECT * FROM subscriptions WHERE id='anna'").fetchone()
+    for name, age in (("Телефон", 83), ("Ноутбук", 1350)):
+        subscriptions.register(db, row, secrets.token_hex(12), now - age)
+        db.execute("UPDATE devices SET label=? WHERE sub='anna' AND last_seen=?", (name, now - age))

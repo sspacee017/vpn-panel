@@ -1,0 +1,36 @@
+.peak-summary {margin:14px 0;gap:8px}
+.peak-summary .load-detail {flex:1;min-width:150px}
+#peakLegend {gap:6px;margin:12px 0}
+#peakLegend button {display:flex;align-items:center;gap:8px;border-color:var(--border);max-width:100%;text-align:left}
+#peakLegend button::before {content:"";flex:none;width:12px;height:3px;background:var(--series)}
+#peakLegend button[aria-pressed=false] {color:var(--dim);text-decoration:line-through}
+#peakLegend button[aria-pressed=false]::before {background:var(--dim)}
+#peakLegend span,#peakHint {overflow-wrap:anywhere}
+#peakLegend button:disabled {opacity:1}
+#peakLegend strong {margin-left:auto;color:var(--series);font-weight:500;white-space:nowrap}
+#peakPlot {height:216px}
+#peakHint {padding-top:8px;font-variant-numeric:tabular-nums}
+.budget-section {margin-top:24px;padding-top:20px;border-top:1px solid var(--border)}
+#analyticsTool .budget-section h2 {font-size:20px;line-height:28px}
+#forecastRows {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px}
+#forecastRows .load-card {display:flex;flex-direction:column;gap:12px}
+#forecastRows h3 {margin:0;font-size:17px;font-weight:500;overflow-wrap:anywhere}
+#forecastRows h3 a,.forecast-help summary {color:var(--blue)}
+#forecastRows h3 a:hover {text-decoration:underline}
+#forecastRows dl {margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#forecastRows dd {margin:2px 0;font-size:16px;overflow-wrap:anywhere}
+#forecastRows meter {margin:0}
+#forecastRows form {display:flex;align-items:end;flex-wrap:wrap;gap:8px;margin-top:auto}
+#forecastRows label {flex:1;min-width:110px}
+#forecastRows input {display:block;width:100%;margin-top:5px;font-size:14px;color:var(--text)}
+#forecastRows form button {align-self:end}
+#forecastRows .load-detail.error,#peakStatus.error {color:var(--red)}
+#forecastRows .load-detail.good {color:var(--green)}
+.forecast-help {margin-top:16px}
+.forecast-help summary {cursor:pointer}
+@media (max-width:540px) {
+  #analyticsTool .tool-actions,#analyticsTool .periods {width:100%}
+  #analyticsTool .tool-actions label,#peakMetric {width:100%}
+  #analyticsTool .periods button {padding:8px 4px;flex:1;white-space:nowrap;font-size:13px}
+  #peakLegend button {width:100%;padding:6px 9px}
+}

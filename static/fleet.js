@@ -20,6 +20,18 @@ const fleet = (() => {
     location.assign(location.pathname + "?" + query);
   }
 
+  function navLink(path, text) {
+    const link = document.createElement("a");
+    link.href = path;
+    link.textContent = text;
+    return link;
+  }
+  const header = document.querySelector(".top-inner nav");
+  if (header && !header.querySelector('a[href="/subscriptions"]')) {
+    header.querySelector('a[href="/manage"]')?.before(navLink("/subscriptions","Подписки"));
+  }
+  document.querySelector(".tool-links")?.append(navLink("/tools?tab=analytics","Сравнение серверов"));
+
   async function init() {
     const response = await fetch("/api/servers");
     if (!response.ok) throw new Error();
@@ -39,7 +51,7 @@ const fleet = (() => {
       picker.value = picker.required && scope === "all" ? "" : scope;
       picker.onchange = () => navigate(picker.value);
       document.querySelectorAll("nav a, .tool-links a").forEach(a => {
-        if (!a.hash || a.pathname !== location.pathname) a.href = scoped(a.href);
+        if (a.pathname !== "/subscriptions" && (!a.hash || a.pathname !== location.pathname)) a.href = scoped(a.href);
       });
     }
     return data;

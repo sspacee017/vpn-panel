@@ -150,6 +150,32 @@ def fingerprint(row):
     return hashlib.sha256(row["id"].lower().encode()).hexdigest()
 
 
+# Xray reads only "clients". Keep the complete paused entries in the same
+# atomically replaced file, protected by exactly the same owner and permissions.
+PAUSED = "spacePausedClients"
+
+
+def change_access(server, path, original, cfg, inbound, generation, changes):
+    settings = inbound["settings"]
+    clients, paused = settings["clients"], settings.get(PAUSED, [])
+    all_clients = clients + paused
+    keys = {fingerprint(client) for client in all_clients}
+    if not changes or len(keys) != len(all_clients) or not set(changes) <= keys:
+        return {"error": "not_active"}
+    if not all(type(v) is bool for v in changes.values()):
+        raise ValueError()
+    parked = {fingerprint(c) for c in paused}
+    target = {key for key in keys if changes.get(key, key in parked)}
+    if target == parked:
+        return {}
+    settings["clients"] = [c for c in all_clients if fingerprint(c) not in target]
+    if target:
+        settings[PAUSED] = [c for c in all_clients if fingerprint(c) in target]
+    else:
+        settings.pop(PAUSED, None)
+    return activate(server, path, original, cfg, inbound, generation)
+
+
 def snapshot(server, cfg, inbound, clients):
     generation = verify_service(server)
     totals = counters(cfg, server["binary"])
@@ -176,6 +202,10 @@ def snapshot(server, cfg, inbound, clients):
         elif enabled:
             row.update(state="unavailable")
         profiles.append(row)
+    for i, client in enumerate(inbound["settings"].get(PAUSED, []), len(clients) + 1):
+        profiles.append(
+            dict(key=fingerprint(client), name=client.get("email") or f"Профиль {i}", state="paused")
+        )
     if len({r["key"] for r in profiles}) != len(profiles):
         raise ValueError()
     stream = inbound.get("streamSettings", {})
@@ -237,7 +267,7 @@ def execute(server, op, args):
     path = Path(server["config"])
     # Atomic replacement changes the inode. Lock the directory through validation,
     # restart and rollback so another SSH session cannot edit the replacement.
-    if op in ("add", "delete"):
+    if op in ("add", "delete", "access"):
         fd = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
         try:
             try:
@@ -264,9 +294,22 @@ def apply_request(server, op, args, path):
         )
         clients = inbound["settings"].setdefault("clients", [])
         if op == "snapshot":
-            return snapshot(server, cfg, inbound, clients)
+            result = snapshot(server, cfg, inbound, clients)
+            if args.get("subscription_keys"):
+                requested = set(args["subscription_keys"])
+                result["credentials"] = {
+                    fingerprint(c): c["id"] for c in clients if fingerprint(c) in requested
+                }
+            return result
         generation = verify_service(server)
+        parked = inbound["settings"].get(PAUSED, [])
+        if op == "access":
+            if inbound["settings"].get("users"):
+                return {"error": "config"}
+            return change_access(server, path, original, cfg, inbound, generation, args["changes"])
         if op == "add":
+            if any(c.get("email") == args["email"] for c in parked):
+                return {"error": "blocked"}
             matches = [c for c in clients if c.get("email") == args["email"]]
             if matches:
                 (client,) = matches
@@ -281,13 +324,20 @@ def apply_request(server, op, args, path):
                 if result:
                     return result
         else:
-            matches = [c for c in clients if fingerprint(c) == args["key"]]
+            matches = [c for c in clients + parked if fingerprint(c) == args["key"]]
             if len(matches) != 1:
                 return {"error": "not_active"}
             client = matches[0]
             if op == "delete":
-                clients.remove(client)
+                if client in parked:
+                    parked.remove(client)
+                    if not parked:
+                        inbound["settings"].pop(PAUSED)
+                else:
+                    clients.remove(client)
                 return activate(server, path, original, cfg, inbound, generation)
+            if client in parked:
+                return {"error": "blocked"}
         if op not in ("link", "add"):
             raise ValueError()
         return dict(credential=str(uuid.UUID(client["id"])), key=fingerprint(client))

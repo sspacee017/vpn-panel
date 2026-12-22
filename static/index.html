@@ -7,9 +7,11 @@
   <title>Space VPN</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=5">
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/access.css">
   <script defer src="/fleet.js"></script>
   <script defer src="/qrcode-generator.js"></script>
   <script defer src="/qr.js"></script>
+  <script defer src="/access.js"></script>
   <script defer src="/app.js"></script>
 </head>
 <body>
@@ -115,9 +117,32 @@
           </span><span class="sr-only">Поиск по имени</span><input id="search" type="search" placeholder="Поиск по имени" autocomplete="off"></label>
         </div>
       </div>
+      <div class="access-toolbar">
+        <label class="access-check"><input id="accessAll" type="checkbox" disabled aria-controls="profileRows"> Выбрать все</label>
+        <span id="accessCount" role="status"></span>
+        <button id="accessBatch" class="primary" type="button" aria-haspopup="dialog" aria-controls="accessDialog" disabled>Изменить доступ</button>
+        <button id="accessClear" type="button" hidden>Снять выбор</button>
+        <div class="access-filters">
+          <label class="profile-picker"><span class="sr-only">Группа</span>
+            <select id="accessGroupFilter"><option value="">Все группы</option></select>
+          </label>
+          <label class="profile-picker"><span class="sr-only">Условия доступа</span>
+            <select id="accessFilter">
+              <option value="">Любой доступ</option>
+              <option value="open">Доступ открыт</option>
+              <option value="blocked">Заблокированы</option>
+              <option value="expired">Срок истёк</option>
+              <option value="quota">Лимит исчерпан</option>
+              <option value="expiring">Истекает за 7 дней</option>
+              <option value="limited">С лимитом</option>
+              <option value="pending">Не применено</option>
+            </select>
+          </label>
+        </div>
+      </div>
       <p class="profile-notice" id="profileNotice" role="status" hidden></p>
       <table>
-        <thead><tr><th scope="col">Профиль</th><th scope="col">Сервер и транспорт</th><th scope="col">Статус и скорость</th><th scope="col">Последняя активность</th><th scope="col" class="number">Входящий</th><th scope="col" class="number">Исходящий</th><th scope="col"><span class="sr-only">Действия</span></th></tr></thead>
+        <thead><tr><th scope="col">Профиль и доступ</th><th scope="col">Сервер и транспорт</th><th scope="col">Статус и скорость</th><th scope="col">Последняя активность</th><th scope="col" class="number">Входящий</th><th scope="col" class="number">Исходящий</th><th scope="col"><span class="sr-only">Действия</span></th></tr></thead>
         <tbody id="profileRows"></tbody>
       </table>
       <p id="emptyProfiles" class="empty-profiles">Загружаем профили</p>
@@ -127,6 +152,59 @@
       </div>
     </section>
   </main>
+  <dialog id="accessDialog" aria-labelledby="accessTitle">
+    <h2 id="accessTitle">Доступ к VPN</h2>
+    <p id="accessTarget"></p>
+    <details id="accessTargets" hidden>
+      <summary>Выбранные профили</summary>
+      <ul id="accessList"></ul>
+    </details>
+    <form id="accessForm">
+      <fieldset id="accessFields">
+        <label for="accessAction">Действие</label>
+        <span class="profile-picker">
+          <select id="accessAction">
+            <option value="update">Изменить условия</option>
+            <option value="extend">Продлить доступ</option>
+            <option value="reset">Обнулить расход по лимиту</option>
+            <option value="block">Заблокировать</option>
+            <option value="unblock">Снять блокировку</option>
+            <option value="retry">Повторить синхронизацию</option>
+          </select>
+        </span>
+        <div id="accessUpdate">
+          <p id="accessBulkHint" hidden>Отметьте поля для всех выбранных профилей. Если оставить отмеченное поле пустым, панель снимет ограничение или уберёт группу.</p>
+          <div class="access-field"><input type="checkbox" id="changeGroup" hidden><label for="accessGroup">Группа</label></div>
+          <input type="text" id="accessGroup" list="accessGroups" maxlength="64" autocomplete="off" placeholder="Без группы" aria-label="Группа профиля">
+          <datalist id="accessGroups"></datalist>
+          <div class="access-field"><input type="checkbox" id="changeQuota" hidden><label for="accessQuota">Лимит трафика на профиль, ГиБ</label></div>
+          <input id="accessQuota" type="number" step="any" min="0.0000000009" inputmode="decimal" placeholder="Без лимита" aria-label="Лимит трафика в ГиБ" aria-describedby="quotaHelp">
+          <label class="access-check" id="accessMonthlyRow"><input type="checkbox" id="accessMonthly"> Обнулять расход первого числа каждого месяца по UTC</label>
+          <p id="quotaHelp">Лимит учитывает приём и передачу. При смене лимита расход сохранится, при снятии обнулится.</p>
+          <div class="access-field"><input type="checkbox" id="changeExpires" hidden><label for="accessExpires">Доступ до</label></div>
+          <div class="access-date">
+            <input id="accessExpires" type="datetime-local" aria-label="Срок действия по местному времени">
+            <button type="button" id="clearExpires">Бессрочно</button>
+          </div>
+          <p id="accessZone"></p>
+        </div>
+        <div id="accessExtend" hidden>
+          <label for="accessDays">На сколько дней</label>
+          <input type="number" id="accessDays" min="1" max="3650" value="30" step="1" required>
+        </div>
+        <p id="accessHint" hidden></p>
+        <div id="accessConsent">
+          <label class="access-check"><input type="checkbox" id="accessConfirmed"> <span>Разрешаю перезапуск Xray на выбранных серверах при изменении доступа. Подключения могут прерваться.</span></label>
+          <p>Чтобы сроки и лимиты действовали, оставьте панель запущенной. При потере связи ограничения могут сработать позже.</p>
+        </div>
+      </fieldset>
+      <p id="accessMessage" role="status" hidden></p>
+      <div class="dialog-actions">
+        <button id="accessCancel" type="button">Отмена</button>
+        <button id="accessApply" type="submit" class="primary">Сохранить</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="editDialog" aria-labelledby="editTitle">
     <form id="editForm">
       <h2 id="editTitle">Настройки профиля</h2>

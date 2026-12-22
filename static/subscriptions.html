@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Подписки · Space VPN</title>
+  <link rel="icon" href="/favicon.svg">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/subscriptions.css">
+  <script defer src="/fleet.js"></script>
+  <script defer src="/qrcode-generator.js"></script>
+  <script defer src="/qr.js"></script>
+  <script defer src="/subscriptions.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">К подпискам</a>
+  <header class="top">
+    <div class="top-inner">
+      <a class="brand manage-brand" href="/"><img src="/favicon.svg" alt="" width="28" height="28"> Space VPN</a>
+      <nav aria-label="Разделы"><a href="/">Обзор</a><a href="/servers">Серверы</a><a href="/subscriptions" aria-current="page">Подписки</a><a href="/manage">Добавить</a><a href="/tools?tab=load">Инструменты</a></nav>
+    </div>
+  </header>
+  <main id="main" class="subscriptions">
+    <div class="sub-head">
+      <h1>Подписки</h1>
+      <button id="newSub" class="primary" type="button" disabled>Создать подписку</button>
+    </div>
+    <p id="feedMode" class="sub-help"></p>
+    <div class="sub-layout">
+      <aside class="panel" aria-label="Список подписок">
+        <input type="search" id="searchSub" aria-label="Поиск подписок" placeholder="Поиск по названию">
+        <div id="subList"></div>
+      </aside>
+      <section class="panel manage-section" id="subPanel">
+        <p id="notice" role="status">Загружаем подписки…</p>
+        <div id="subDetail" hidden>
+          <div class="sub-head">
+            <h2 id="subTitle"></h2>
+            <button type="button" id="editSub">Изменить</button>
+          </div>
+          <div id="destList"></div>
+          <div class="edit-actions">
+            <button type="button" class="primary" id="showLink">Ссылка и QR-код</button>
+            <button type="button" id="exportSub">Скачать профили</button>
+          </div>
+          <div id="subSecret" hidden>
+            <input id="subUrl" readonly aria-label="Ссылка на подписку" autocomplete="off">
+            <div class="edit-actions">
+              <button type="button" id="copySub">Скопировать</button>
+              <button type="button" id="hideLink">Скрыть</button>
+            </div>
+            <div class="qr-panel"><canvas id="subQr" role="img" aria-label="QR-код подписки"></canvas></div>
+          </div>
+          <p class="sub-help">В файле только доступные сейчас профили. Файл не обновляется. Берегите его и ссылку как пароль.</p>
+          <div class="sub-head sub-section"><h3 id="deviceCount">Устройства</h3><button type="button" id="refreshSub">Обновить</button></div>
+          <p class="sub-help" id="hwidHelp"></p>
+          <div id="deviceList"></div>
+          <details class="sub-section">
+            <summary>Управление ссылкой</summary>
+            <p class="sub-help">Здесь можно остановить обновления подписки. Для полного отключения доступа заблокируйте сами профили в обзоре. Уже скачанные настройки продолжат работать до блокировки.</p>
+            <div class="edit-actions">
+              <button type="button" id="rotateSub">Заменить ссылку</button>
+              <button type="button" id="toggleSub"></button>
+              <button type="button" class="danger" id="deleteSub">Удалить подписку</button>
+            </div>
+          </details>
+        </div>
+        <form id="subForm" hidden>
+          <h2 id="formHeading"></h2>
+          <div class="create-fields">
+            <label>Название подписки<input id="subName" required maxlength="80" placeholder="Например, Анна" autocomplete="off"></label>
+            <label>Лимит устройств<input type="number" id="subSlots" min="0" max="100" step="1" value="0" required></label>
+          </div>
+          <p class="sub-help">0 снимает ограничение. При лимите приложение должно передавать X-HWID при обновлении подписки.</p>
+          <h3>Серверы и страны</h3>
+          <p class="sub-help">Выберите по одному профилю этого клиента на каждом сервере. Названия стран появятся в приложении. Лимит трафика и срок действуют отдельно для каждого профиля.</p>
+          <div id="choices"></div>
+          <div class="dialog-actions">
+            <button id="cancelSub" type="button">Отмена</button>
+            <button class="primary" id="saveSub" type="submit">Сохранить</button>
+          </div>
+        </form>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

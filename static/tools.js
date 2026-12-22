@@ -2,12 +2,13 @@
 
 const byId = id => document.getElementById(id);
 const query = new URLSearchParams(location.search);
-const activeTab = ["routes", "events", "compare", "load"].includes(query.get("tab")) ? query.get("tab") : "routes";
+const activeTab = ["routes", "events", "compare", "load", "analytics"].includes(query.get("tab")) ? query.get("tab") : "routes";
 const labels = {
   routes: ["routeTool", "Проверка маршрута"],
   events: ["eventTool", "Журнал событий"],
   compare: ["compareTool", "Сравнение расходов"],
-  load: ["loadTool", "Нагрузка серверов"]
+  load: ["loadTool", "Нагрузка серверов"],
+  analytics: ["analyticsTool", "Сравнение серверов"]
 };
 const number = new Intl.NumberFormat("ru", {maximumFractionDigits: 1});
 const date = new Intl.DateTimeFormat("ru", {timeZone:"UTC", day:"numeric", month:"short", hour:"2-digit", minute:"2-digit"});
@@ -124,12 +125,16 @@ async function routesTool() {
       }));
     } catch (error) {
       status("routeStatus", error.message === "busy" ? "Уже выполняется другая проверка. Попробуйте чуть позже."
+        : error.message === "blocked" ? "Доступ по профилю приостановлен. Проверьте срок действия, лимит и блокировку."
+        : error.message === "conflict" ? "Настройки сервера изменились. Обновите страницу."
         : "Проверку не удалось выполнить. Повторите попытку.", "error");
     } finally { [submit, profile, route].forEach(field => field.disabled = false); }
   });
 }
 
 const eventTitles = {
+  access_changed:"Настройки доступа сохранены", access_applied:"Xray применил изменения доступа",
+  access_failed:"Не удалось применить изменения доступа на сервере",
   limit_high:"Высокая нагрузка", limit_clear:"Нагрузка снизилась",
   collection_ready:"Сбор статистики доступен", collection_lost:"Сбор статистики недоступен",
   service_stats_ready:"Счётчики сервиса снова доступны", service_stats_lost:"Счётчики сервиса недоступны",
@@ -145,7 +150,11 @@ function eventRow(event) {
   const title = event.code === "route_checked"
     ? (event.outcome === "ok" ? "Маршрут прошёл проверку" : "Маршрут не прошёл проверку") : eventTitles[event.code];
   copy.append(make("strong", title || "Событие"));
-  if (event.subject) copy.append(make("p", event.subject));
+  if (event.subject) {
+    const subject = ["access_applied","access_failed"].includes(event.code)
+      ? event.subject.replace(/ · (\d+)$/, " · Профилей в запросе — $1") : event.subject;
+    copy.append(make("p", subject));
+  }
   const meta = make("div", null, "event-meta");
   const ts = new Date(event.time * 1000);
   const time = make("time", fullTime.format(ts));
@@ -475,5 +484,5 @@ fleet.ready.then(() => {
     byId("routeTool").querySelector(".tool-lead").textContent = "Выберите сервер, а затем профиль и маршрут для проверки.";
     return;
   }
-  ({routes:routesTool, events:eventsTool, compare:compareTool, load:loadTool})[activeTab]();
+  ({routes:routesTool, events:eventsTool, compare:compareTool, load:loadTool, analytics:analyticsTool})[activeTab]();
 });

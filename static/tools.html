@@ -8,6 +8,8 @@
   <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=5">
   <link rel="stylesheet" href="/style.css">
   <script defer src="/fleet.js"></script>
+  <link rel="stylesheet" href="/analytics.css">
+  <script defer src="/analytics.js"></script>
   <script defer src="/tools.js"></script>
 </head>
 <body>
@@ -24,6 +26,7 @@
       <a href="/tools?tab=events" data-tool="events">Журнал событий</a>
       <a href="/tools?tab=compare" data-tool="compare">Сравнение расходов</a>
       <a href="/tools?tab=load" data-tool="load">Нагрузка серверов</a>
+      <a href="/tools?tab=analytics" data-tool="analytics">Сравнение серверов</a>
     </nav></div>
     <section class="panel tool-panel" id="routeTool" aria-labelledby="routeTitle" hidden>
       <h1 id="routeTitle">Проверка маршрута</h1>
@@ -94,6 +97,50 @@
         <p id="loadHint" class="load-detail" aria-live="polite"></p>
       </section>
       <p class="load-uptime" id="loadUptime" hidden></p>
+    </section>
+    <section class="panel tool-panel" id="analyticsTool" aria-labelledby="analyticsTitle" hidden>
+      <div class="tool-header">
+        <h1 id="analyticsTitle">Сравнение серверов</h1>
+        <div class="tool-actions">
+          <label><span class="sr-only">Показатель</span>
+            <select id="peakMetric">
+              <option value="cpu">Процессор</option>
+              <option value="memory">Память</option>
+              <option value="disk">Диск</option>
+              <option value="down">Входящая скорость</option>
+              <option value="up">Исходящая скорость</option>
+            </select>
+          </label>
+          <div class="periods" role="group" aria-label="Период нагрузки">
+            <button type="button" data-window="hour" aria-pressed="true">Час</button>
+            <button type="button" data-window="day" aria-pressed="false">Сутки</button>
+            <button type="button" data-window="week" aria-pressed="false">7 дней</button>
+            <button type="button" data-window="month" aria-pressed="false">30 дней</button>
+          </div>
+        </div>
+      </div>
+      <div class="tool-header peak-summary">
+        <p id="peakStatus" class="load-detail" role="status"></p>
+        <button id="refreshPeaks" type="button">Обновить</button>
+      </div>
+      <div id="peakResults" hidden>
+        <div id="peakLegend" class="history-legend" role="group" aria-label="Показать или скрыть сервер на графике"></div>
+        <div id="peakChart" class="history-chart" tabindex="0" role="group" aria-label="Пиковые значения. Стрелки переключают интервалы.">
+          <svg id="peakPlot" role="img" aria-label="Сравнение нагрузки"></svg>
+        </div>
+        <p id="peakHint" class="load-detail" aria-live="polite"></p>
+        <section class="budget-section" aria-labelledby="forecastTitle">
+          <h2 id="forecastTitle">Трафик профилей за месяц</h2>
+          <p class="tool-lead">Учитываем приём и передачу через Xray с начала месяца по UTC. Пропущенные замеры в расход не входят. Ориентир помогает планировать расход и не ограничивает доступ.</p>
+          <div id="forecastRows"></div>
+          <details class="forecast-help">
+            <summary>Как рассчитывается прогноз</summary>
+            <p class="tool-lead">Укажите от 1 до 1 000 000 ГиБ. Чтобы снять ориентир, очистите поле и нажмите «Сохранить».</p>
+            <p class="tool-lead">К учтённому трафику прибавляем ожидаемый расход до конца месяца. Для расчёта среднего берём полные дни из последних семи, когда замеры были хотя бы в 90 % минут. Нужно минимум три таких дня.</p>
+            <p class="tool-lead">Покрытие показывает долю минут с замерами хотя бы одного профиля. При пропусках или отключённых счётчиках фактический расход может быть выше. Хостинг может учитывать и другой трафик VPS.</p>
+          </details>
+        </section>
+      </div>
     </section>
     <section class="panel tool-panel" id="eventTool" aria-labelledby="eventsTitle" hidden>
       <div class="tool-header">

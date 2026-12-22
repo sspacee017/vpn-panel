@@ -130,7 +130,7 @@ def request(s, op, **args):
             input=program.encode(),
             capture_output=True,
             check=True,
-            timeout=140 if op in ("add", "delete") else 45 if op == "diagnostic" else 24,
+            timeout=140 if op in ("add", "delete", "access") else 45 if op == "diagnostic" else 24,
         )
         data = json.loads(out.stdout)
         if not isinstance(data, dict):

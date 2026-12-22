@@ -387,3 +387,7 @@ button:disabled {opacity:.55;cursor:default}
 .history-chart {cursor:crosshair}
 #loadHint {margin-top:8px}
 .load-detail.warn,.load-status.warn {color:var(--amber)}
+@media(max-width:980px) {
+  .top-inner {flex-wrap:wrap;gap:8px;padding-block:10px}
+  .top-inner nav {flex-wrap:wrap;gap:8px 14px}
+}
