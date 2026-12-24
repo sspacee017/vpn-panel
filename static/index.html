@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
-  <title>Space VPN</title>
+  <title>Space VPN Panel</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=5">
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/access.css">
@@ -18,7 +18,7 @@
   <a class="skip" href="#main">К панели</a>
   <header class="top">
     <div class="top-inner">
-      <h1 class="brand"><a href="/"><img src="/favicon.svg?v=5" alt="" width="28" height="28"> Space VPN</a></h1>
+      <h1 class="brand"><a href="/"><img src="/favicon.svg?v=5" alt="" width="28" height="28"> Space VPN Panel</a></h1>
       <nav aria-label="Разделы"><a href="/servers">Серверы</a><a href="#traffic">Трафик</a><a href="#profiles">Профили</a><a class="nav-add" href="/manage">Добавить</a><details class="tool-menu"><summary>Инструменты</summary><div class="tool-links">
           <a href="/tools?tab=routes">Проверка маршрута</a>
           <a href="/tools?tab=events">Журнал событий</a>
@@ -100,7 +100,7 @@
     <section class="server-strip" id="serverStrip" aria-label="Трафик по серверам" hidden></section>
     <section id="profiles" class="panel profiles" aria-labelledby="profilesTitle">
       <div class="section-header">
-        <h2 id="profilesTitle">Профили Happ</h2>
+        <h2 id="profilesTitle">Профили</h2>
         <div class="profile-tools">
           <label class="profile-picker"><span class="sr-only">Сортировка профилей</span>
             <select id="sortProfiles">
@@ -223,10 +223,10 @@
         <p id="editMessage" role="status"></p>
         <div class="edit-actions" id="linkActions" hidden>
           <button type="button" id="copyLink">Скопировать ссылку</button>
-          <a id="downloadExisting" class="download-link" download="Space-VPN.txt">Скачать файл Happ</a>
+          <a id="downloadExisting" class="download-link" download="Space-VPN.txt">Скачать файл профиля</a>
         </div>
         <div id="qrPanel" class="qr-panel" hidden>
-          <canvas id="profileQr" role="img" aria-label="QR-код профиля для импорта в Happ"></canvas>
+          <canvas id="profileQr" role="img" aria-label="QR-код профиля"></canvas>
         </div>
       </div>
       <div class="provision-result">

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Серверы · Space VPN</title>
+  <title>Серверы · Space VPN Panel</title>
   <link rel="icon" href="/favicon.svg">
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/servers.css">
@@ -14,7 +14,7 @@
   <a class="skip" href="#main">К серверам</a>
   <header class="top">
     <div class="top-inner">
-      <a class="brand manage-brand" href="/"><img src="/favicon.svg" alt="" width="28" height="28"> Space VPN</a>
+      <a class="brand manage-brand" href="/"><img src="/favicon.svg" alt="" width="28" height="28"> Space VPN Panel</a>
       <nav aria-label="Разделы"><a href="/">Обзор</a><a href="/servers" aria-current="page">Серверы</a><a href="/manage">Добавить</a><a href="/tools?tab=load">Инструменты</a></nav>
     </div>
   </header>
@@ -58,7 +58,7 @@
           <p class="tool-lead">Сверьте пути с командой запуска в systemd. Сервис должен запускать Xray напрямую с одним JSON-файлом через <code>-c</code> или <code>-config</code>.</p>
         </details>
         <div>
-          <label>Маршруты Happ<textarea name="routes" rows="2" autocapitalize="off" spellcheck="false" aria-describedby="routeHint" placeholder="Основной | vless://{id}@vpn.example.org:443?security=tls&amp;type=tcp"></textarea></label>
+          <label>Маршруты VLESS<textarea name="routes" rows="2" autocapitalize="off" spellcheck="false" aria-describedby="routeHint" placeholder="Основной | vless://{id}@vpn.example.org:443?security=tls&amp;type=tcp"></textarea></label>
           <p class="tool-lead" id="routeHint">Для мониторинга можно оставить поле пустым. Для выдачи профилей укажите название и шаблон через <code>|</code>, по одному маршруту на строку. Все маршруты должны вести к одному входящему подключению VLESS.</p>
           <p class="tool-lead">Вместо UUID впишите <code>{id}</code> или вставьте готовую ссылку VLESS. При вставке браузер заменит UUID на <code>{id}</code> и уберёт имя профиля из ссылки.</p>
           <p id="routeNotice" role="status"></p>

@@ -17,7 +17,7 @@ const errors = {
   ssh: "SSH не подтвердил операцию. Для повторной попытки откройте запись в списке ниже.",
   remote: "Скрипт добавления завершился с ошибкой на VPS. Проверьте незавершённую запись перед повтором.",
   config: "Конфигурация сервиса изменилась или недоступна. Проверьте её перед повтором.",
-  template: "Шаблон Happ для этого маршрута недоступен или больше не соответствует VPS.",
+  template: "Шаблон VLESS для этого маршрута недоступен или больше не соответствует VPS.",
   validation: "Xray отклонил конфигурацию при проверке. Рабочий сервис не перезапускался.",
   rolled_back: "Сервис не запустился с новым профилем. Предыдущая конфигурация восстановлена.",
   recovery: "Не удалось подтвердить восстановление сервиса. Проверьте состояние Xray на VPS.",
@@ -56,7 +56,7 @@ async function listProfiles() {
   if (!response.ok) throw new Error();
   const {routes, profiles} = await response.json();
   const select = byId("route");
-  if (!routes.length) status("Добавьте шаблон Happ в настройках сервера.",true);
+  if (!routes.length) status("Добавьте шаблон VLESS в настройках сервера.",true);
   const current = select.value;
   select.replaceChildren(...routes.map(route => new Option(route.name, route.id)));
   if (routes.some(route => route.id === current)) select.value = current;
@@ -114,7 +114,7 @@ async function provision(payload) {
   byId("server").disabled = true;
   updateButtons();
   clearDownload();
-  status(payload.operation === "download" ? "Готовим файл Happ" : "Xray проверяет конфигурацию и добавляет профиль");
+  status(payload.operation === "download" ? "Готовим файл профиля" : "Xray проверяет конфигурацию и добавляет профиль");
   byId("provisionResult").scrollIntoView({block:"nearest"});
   try {
     const response = await fetch(fleet.scoped("/api/provision"), {
@@ -131,7 +131,7 @@ async function provision(payload) {
     byId("resultActions").hidden = false;
     download.href = fileUrl;
     download.hidden = false;
-    status("Профиль создан на сервере «" + byId("server").selectedOptions[0].text + "». Импортируйте его в Happ.");
+    status("Профиль создан на сервере «" + byId("server").selectedOptions[0].text + "». Импортируйте его в приложение.");
     if (payload.operation === "add" && payload.name) form.reset();
     download.focus();
   } catch {
@@ -162,7 +162,7 @@ byId("copyNew").onclick = async () => {
   try {
     await navigator.clipboard.writeText(currentLink);
     status("Ссылка скопирована");
-  } catch { status("Не удалось скопировать ссылку. Скачайте файл Happ.",true); }
+  } catch { status("Не удалось скопировать ссылку. Скачайте файл профиля.",true); }
 };
 byId("showNew").onclick = () => {
   const panel = byId("newQr");

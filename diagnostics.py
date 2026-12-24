@@ -1,4 +1,4 @@
-"""Bounded checks of existing Happ routes, using an ephemeral local Xray client."""
+"""Bounded checks of existing VLESS routes, using an ephemeral local Xray client."""
 
 import json
 import os

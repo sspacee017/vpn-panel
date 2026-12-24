@@ -265,7 +265,7 @@ function validate(body) {
   return validateRoutes(body.routes);
 }
 
-// A pasted Happ link should never send its client ID or profile name to the registry.
+// A pasted VLESS link should never send its client ID or profile name to the registry.
 field("routes").addEventListener("paste", event => {
   const links = event.clipboardData?.getData("text/plain");
   if (!links || !/vless:\/\//i.test(links)) return;

@@ -30,7 +30,7 @@ const editorErrors = {
   blocked: "Доступ приостановлен. Проверьте ограничения профиля.",
   conflict: "Настройки сервера изменились. Обновите страницу.",
   invalid: "Проверьте имя и маршрут. Используйте имя без ссылок и ключей.",
-  template: "Шаблон Happ больше не соответствует маршруту профиля.",
+  template: "Шаблон VLESS больше не соответствует маршруту профиля.",
   not_active: "Профиля нет в работающей конфигурации Xray.",
   config: "Конфигурация Xray изменилась или недоступна.",
   busy: "Уже выполняется другая операция с профилем.",
@@ -518,7 +518,7 @@ async function submitEdit(operation, showQr = false) {
       existingUrl = URL.createObjectURL(blob);
       byId("downloadExisting").href = existingUrl;
       byId("linkActions").hidden = false;
-      editStatus("Ссылка готова для импорта в Happ.");
+      editStatus("Ссылка готова для импорта.");
       if (showQr) showConnectionQr();
       else byId("copyLink").focus();
     }
@@ -613,7 +613,7 @@ byId("copyLink").addEventListener("click", async () => {
     await navigator.clipboard.writeText(existingLink);
     editStatus("Ссылка скопирована");
   } catch {
-    editStatus("Не удалось скопировать ссылку. Скачайте файл Happ.", true);
+    editStatus("Не удалось скопировать ссылку. Скачайте файл профиля.", true);
   }
 });
 

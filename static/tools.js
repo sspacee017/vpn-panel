@@ -476,7 +476,7 @@ function loadTool() {
 }
 
 byId(labels[activeTab][0]).hidden = false;
-document.title = labels[activeTab][1] + " · Space VPN";
+document.title = labels[activeTab][1] + " · Space VPN Panel";
 document.querySelector('[data-tool="' + activeTab + '"]').setAttribute("aria-current", "page");
 fleet.ready.then(() => {
   if (activeTab === "routes" && fleet.scope === "all") {
